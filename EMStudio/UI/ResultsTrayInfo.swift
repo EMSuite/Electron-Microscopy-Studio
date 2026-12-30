@@ -56,7 +56,7 @@ private struct SessionResultInfo: View {
 
     var body: some View {
         InspectorValueRow("Result", row.label)
-        InspectorValueRow("Value", row.value)
+        InspectorValueRow("Value", ResultsFormat.unbroken(row.value))
         InspectorValueRow("From", row.source)
         if row.time != nil { InspectorValueRow("Time", ResultsReportFormat.time(row.time)) }
         ForEach(Array(row.fields.enumerated()), id: \.offset) { _, field in

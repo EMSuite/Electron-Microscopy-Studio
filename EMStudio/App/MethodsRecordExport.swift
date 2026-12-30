@@ -16,12 +16,12 @@
 //        the paragraph keeps the names, as the person copies it into their own text.
 //
 
-import AppKit
 import ShellEDXModel
 import ShellExport
 import SpectroCore
 import SpectroEDX
 import SpectroEELS
+import SwiftUI
 import TEMCore
 import TEMSession
 import UniformTypeIdentifiers
@@ -52,8 +52,14 @@ enum MethodsRecordExport {
         if case .applied = fit.absorption { fit.hasAbundance } else { false }
     }
 
-    /// The record of what the room on screen holds; nil when it holds no result.
+    /// The record of what the room on screen holds; nil when it holds no result. For an image the app made, how it was made comes first.
     static func record(of appState: AppState, software: String = ExportSnapshot.softwareName()) -> MethodsRecord? {
+        guard let record = roomRecord(of: appState, software: software) else { return nil }
+        guard [.image, .fft, .diffraction].contains(appState.navigation.workspaceArea), let item = appState.openItems.selected else { return record }
+        return ExportSnapshot.withMadeSteps(record, of: item)
+    }
+
+    private static func roomRecord(of appState: AppState, software: String) -> MethodsRecord? {
         guard isAvailable(in: appState) else { return nil }
         let app = ExportSnapshot.methodsApp()
         let area = appState.navigation.workspaceArea
@@ -83,12 +89,12 @@ enum MethodsRecordExport {
             if let spots = ExportSnapshot.spotsSnapshot(image: image, url: item.url, analysis: item.fft, software: software) {
                 return ExportMethods.fftRecord(app: app, exportKind: exportKind, source: origin, header: spots.header,
                                                product: .spots(count: spots.rows.count, maskRadius: spots.maskRadius, maskEdge: spots.maskEdge),
-                                               drawn: [])
+                                               drawn: [], isMade: item.made != nil)
             }
             guard item.fft.isSpectrumCurrent, let spectrum = item.fft.spectrum else { return nil }
             return ExportMethods.fftRecord(app: app, exportKind: exportKind, source: origin,
                                            header: ExportSnapshot.fftHeader(image: image, spectrum: spectrum, software: software),
-                                           product: .transform, drawn: [])
+                                           product: .transform, drawn: [], isMade: item.made != nil)
         case .diffraction:
             let analysis = item.diffraction
             return ExportMethods.diffractionRecord(app: app, source: origin, header: analysis.exportHeader(image: image),
@@ -265,7 +271,7 @@ enum MethodsRecordExport {
                 return
             }
             guard let window = ExportPanels.hostWindow(for: appState) else {
-                NSSound.beep()
+                PanelDoor.refuse(ExportPanels.windowIsAsking)
                 return
             }
             let fileNames = ExportPanels.rememberedFileNameChoice()
@@ -300,7 +306,7 @@ enum MethodsRecordExport {
         case .maps: ExportPanels.defaultFolder(for: appState.maps.document?.url)
         case .edx: ExportPanels.defaultFolder(for: appState.edx.source.map { URL(fileURLWithPath: $0.metadata.filePath) })
         case .eels: ExportPanels.defaultFolder(for: appState.eels.source.map { URL(fileURLWithPath: $0.filePath) })
-        case .image, .fft, .diffraction: ExportPanels.defaultFolder(for: appState.openItems.selected?.url)
+        case .image, .fft, .diffraction: ExportPanels.defaultFolder(for: appState.openItems.selected?.fileURL)
         }
     }
 

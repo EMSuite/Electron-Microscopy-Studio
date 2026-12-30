@@ -69,18 +69,21 @@ package nonisolated enum CBEDTilt {
 
     /// "The beam is tilted 2.03° off [1 1 0] by hand: 35, 6.53 mrad along the rows and columns." for the section; nil for the zone
     /// axis.
-    package static func note(_ tiltMrad: SIMD2<Double>, zoneAxis: SIMD3<Int>) -> String? {
+    package static func note(_ tiltMrad: SIMD2<Double>, zoneAxis: SIMD3<Int>, locale: Locale = UnitDisplay.reader) -> String? {
         guard tiltMrad != .zero else { return nil }
-        func n(_ v: Double) -> String { UnitDisplay.number(v, digits: 3) }
-        return "The beam is tilted \(n(degrees(tiltMrad)))° off \(PatternIndexing.zoneText(zoneAxis)) by hand: \(n(tiltMrad.x)), "
-            + "\(n(tiltMrad.y)) mrad along the rows and columns."
+        return "The beam is tilted \(UnitDisplay.number(degrees(tiltMrad), digits: 3, locale: locale))° off \(PatternIndexing.zoneText(zoneAxis)) "
+            + "by hand: \(pair(tiltMrad, locale: locale)) mrad along the rows and columns."
     }
 
-    /// "beam tilt 10, 6.53 mrad (x, y)", the method line's part; nil for the zone axis. A semicolon parts the two where the reader's decimal mark is a comma.
+    /// "beam tilt 10, 6.53 mrad (x, y)", the method line's part; nil for the zone axis.
     package static func methodPart(_ tiltMrad: SIMD2<Double>, locale: Locale = UnitDisplay.point) -> String? {
         guard tiltMrad != .zero else { return nil }
-        let parts = [tiltMrad.x, tiltMrad.y].map { UnitDisplay.number($0, digits: 3, locale: locale) }
-        return "beam tilt \(parts.joined(separator: locale.decimalSeparator == "," ? "; " : ", ")) mrad (x, y)"
+        return "beam tilt \(pair(tiltMrad, locale: locale)) mrad (x, y)"
+    }
+
+    /// "35, 6.53": a semicolon parts the two where the reader's decimal mark is a comma, "35; 6,53".
+    private static func pair(_ tiltMrad: SIMD2<Double>, locale: Locale) -> String {
+        [tiltMrad.x, tiltMrad.y].map { UnitDisplay.number($0, digits: 3, locale: locale) }.joined(separator: locale.decimalSeparator == "," ? "; " : ", ")
     }
 
     /// A value to `stepMrad`, with −0 read as 0.

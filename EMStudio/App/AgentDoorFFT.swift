@@ -145,7 +145,7 @@ extension MacTEMAgentDoor {
             return .refused(.refusal(status: 409, message: "The window shows the \(appState.navigation.workspaceArea.title) "
                 + "room; select_room fft first."))
         }
-        if item.fft.wantedSpectrumKey?.contentVersion != canvas.contentVersion {
+        if item.fft.shown != FFTAnalysis.Shown(image, contentVersion: canvas.contentVersion) {
             item.fft.show(image, contentVersion: canvas.contentVersion)
         }
         return .item(item)

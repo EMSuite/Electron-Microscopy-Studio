@@ -13,6 +13,7 @@
 
 import ShellControls
 import ShellInspector
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -20,6 +21,7 @@ import TEMSession
 struct SimulationBesideSection: View {
     let simulation: OpenItem
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let model = simulation.multislice
@@ -29,7 +31,7 @@ struct SimulationBesideSection: View {
             InspectorRow("Place Beside") {
                 Picker("Place Beside", selection: Binding(get: { beside?.measured },
                                                           set: { url in
-                                                              set(url.flatMap { url in candidates.first { $0.url == url } }
+                                                              set(.changePlaceBeside, url.flatMap { url in candidates.first { $0.url == url } }
                                                                   .map { appState.besideNaming($0, in: beside) })
                                                           })) {
                     Text("None").tag(URL?.none)
@@ -48,7 +50,7 @@ struct SimulationBesideSection: View {
                     Picker("Layout", selection: Binding(get: { beside.layout }, set: { layout in
                         var new = beside
                         new.layout = layout
-                        set(new)
+                        set(.changeBesideLayout, new)
                     })) {
                         ForEach(HRTEMBeside.Layout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
@@ -61,7 +63,7 @@ struct SimulationBesideSection: View {
                     OptionalNumericField(title: "Rotation", value: beside.rotationDegrees, format: rotationFormat, unit: "°") { degrees in
                         var new = beside
                         new.rotationDegrees = degrees
-                        set(new)
+                        set(.changeBesideRotation, new)
                     }
                     .help("Turns the simulation counter-clockwise on screen, to line its lattice up with the measured one")
                     .accessibilityIdentifier("simulation.beside.rotation")
@@ -71,14 +73,14 @@ struct SimulationBesideSection: View {
                         OptionalNumericField(title: "Inset cells across", value: beside.insetCells.x, format: .number) { count in
                             var new = beside
                             new.insetCells.x = count
-                            set(new)
+                            set(.changeInsetSize, new)
                         }
                         .accessibilityIdentifier("simulation.beside.insetAcross")
                         Text("×").foregroundStyle(.secondary).accessibilityHidden(true)
                         OptionalNumericField(title: "Inset cells down", value: beside.insetCells.y, format: .number, unit: "cells") { count in
                             var new = beside
                             new.insetCells.y = count
-                            set(new)
+                            set(.changeInsetSize, new)
                         }
                         .accessibilityIdentifier("simulation.beside.insetDown")
                     }
@@ -120,7 +122,7 @@ struct SimulationBesideSection: View {
             InspectorWarning(line).accessibilityIdentifier("simulation.beside.refusal")
             InspectorActionRow {
                 if different {
-                    Button("Link Anyway") { Task { await appState.linkBesideAnyway(of: simulation) } }
+                    Button("Link Anyway") { Task { await appState.linkBesideAnyway(of: simulation, undoManager: undoManager) } }
                         .help("Names this file as the measured image from now on")
                         .accessibilityIdentifier("simulation.beside.linkAnyway")
                 }
@@ -133,8 +135,9 @@ struct SimulationBesideSection: View {
         }
     }
 
-    private func set(_ new: HRTEMBeside?) {
-        if simulation.multislice.setBeside(new) { appState.refreshHRTEMImage(of: simulation) }
+    private func set(_ name: UndoName, _ new: HRTEMBeside?) {
+        simulation.lens.steps.perform(name, in: undoManager) { $0.model.setBeside(new) }
+        appState.refreshHRTEMImage(of: simulation)
     }
 }
 

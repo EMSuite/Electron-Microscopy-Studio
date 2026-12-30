@@ -10,6 +10,7 @@
 import DiffractoCore
 import ShellControls
 import ShellInspector
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -17,6 +18,7 @@ import TEMSession
 struct SimulationThermalSection: View {
     let simulation: OpenItem
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let model = simulation.multislice
@@ -26,7 +28,7 @@ struct SimulationThermalSection: View {
         InspectorSection("Thermal Vibrations") {
             InspectorRow("Frozen phonons") {
                 Toggle("Frozen phonons", isOn: Binding(get: { model.thermal != nil },
-                                                       set: { model.useThermalVibrations($0, crystal: crystal) }))
+                                                       set: { turnPhonons(on: $0, crystal: crystal) }))
                     .toggleStyle(.switch).labelsHidden()
                     .disabled(model.isSimulating || model.sourceIdentity(crystal: crystal) == nil)
                     .help("Averages images of the atoms displaced at random (Einstein model); off is the static lattice, whose image is live")
@@ -39,7 +41,7 @@ struct SimulationThermalSection: View {
                         OptionalNumericField(title: "σ \(symbol)", value: thermal.sigmas[z], format: sigmaFormat, unit: "Å") { sigma in
                             var new = thermal
                             new.sigmas[z] = sigma
-                            model.setThermal(new)
+                            set(new, .changeVibration)
                         }
                         .disabled(model.isSimulating)
                         .help("The root-mean-square displacement of \(symbol) along each axis (B = 8π²σ²)")
@@ -50,7 +52,7 @@ struct SimulationThermalSection: View {
                     OptionalNumericField(title: "Configurations", value: thermal.configurations, format: .number) { count in
                         var new = thermal
                         new.configurations = count
-                        model.setThermal(new)
+                        set(new, .changeConfigurations)
                     }
                     .disabled(model.isSimulating)
                     .help("How many displaced lattices are averaged, \(HRTEMThermal.configurationRange.lowerBound) to "
@@ -101,6 +103,16 @@ struct SimulationThermalSection: View {
                           apertureMrad: model.optics.apertureMrad, on: model.thermal != nil)) {
             await model.measureRate(crystal: crystal, zoneAxis: zoneAxis)
         }
+    }
+
+    private func turnPhonons(on: Bool, crystal: DiffractionCrystal?) {
+        simulation.lens.steps.perform(on ? .turnOnFrozenPhonons : .turnOffFrozenPhonons, in: undoManager) {
+            $0.model.useThermalVibrations(on, crystal: crystal)
+        }
+    }
+
+    private func set(_ new: HRTEMThermal, _ name: UndoName) {
+        simulation.lens.steps.perform(name, in: undoManager) { $0.model.setThermal(new) }
     }
 
     private func canRun(_ model: SimulationModel, crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> Bool {

@@ -20,6 +20,14 @@ final class PadImagePage: Identifiable {
     @ObservationIgnored private weak var room: PadImages?
     /// The pixel read last with the Value tool, on the picture of that size: the databar's switch moves the pixels under it.
     private var read: (mark: CanvasMark, size: CGSize)?
+    /// The place read and the line it was read on.
+    private var placeRead: (points: [ImagePoint], at: Double)?
+    /// Where on the selected profile the chart is read, from its start (0) to its end (1); nil while it is not. What was read on one line
+    /// is not shown on another, nor on the same one moved.
+    var profileReading: Double? {
+        get { placeRead.flatMap { $0.points == current?.points ? $0.at : nil } }
+        set { placeRead = newValue.flatMap { at in current.map { ($0.points, at) } } }
+    }
     /// Why the last mark or scale was not taken; nil after a step that was.
     private(set) var refusal: String?
     /// The profiles' widths have their own undo: the values a slider runs through are one step.
@@ -37,6 +45,8 @@ final class PadImagePage: Identifiable {
     /// The kind the line in hand draws.
     @ObservationIgnored private var tool = PadImageTool.pan
     @ObservationIgnored private let zoom = PaneZoomModel()
+    /// The same image in the FFT step.
+    @ObservationIgnored private(set) lazy var fft = PadFFTPage(item: item, window: { [weak self] in self?.undoManager }, comeBack: { [weak self] in self?.comeBack(to: .fft) })
 
     init(item: OpenItem, room: PadImages) {
         self.item = item
@@ -147,9 +157,11 @@ final class PadImagePage: Identifiable {
         }
     }
 
-    private func comeBack() {
+    private func comeBack(to step: PadImageStep = .measure) {
         refusal = nil
         room?.show(id)
+        room?.comeForward()
+        room?.step = step
         refresh()
     }
 
@@ -173,7 +185,7 @@ final class PadImagePage: Identifiable {
         refresh()
     }
 
-    /// Takes the image's steps off the window's list. For an image that closes.
+    /// Takes the steps of the image and its marks off the window's list; those of the FFT stay.
     func forgetSteps() {
         widths.forget()
         undoManager?.removeAllActions(withTarget: measurements)
@@ -224,13 +236,13 @@ final class PadImagePage: Identifiable {
         refresh()
     }
 
-    func remove(_ id: ImageMark.ID) {
-        step { MarkUndo.remove([id], in: measurements, session: item.session, undoManager: undoManager) }
+    func remove(_ id: ImageMark.ID) { remove([id]) }
+
+    func remove(_ ids: [ImageMark.ID]) {
+        step { MarkUndo.remove(ids, in: measurements, session: item.session, undoManager: undoManager) }
     }
 
-    func removeAll() {
-        step { MarkUndo.remove(measurements.marks.map(\.id), in: measurements, session: item.session, undoManager: undoManager) }
-    }
+    func removeAll() { remove(measurements.marks.map(\.id)) }
 
     /// Sets the scale by hand; nil takes the file's again. True when it was taken.
     @discardableResult
@@ -242,6 +254,19 @@ final class PadImagePage: Identifiable {
     }
 
     // MARK: What is read
+
+    /// What to do about a session file with marks or a scale beside the image that are not shown; nil without one.
+    var leftOutMarks: String? {
+        if item.sidecarNeedsAccess { return "Close the image, then open it from its folder in the library." }
+        if case .refused = measurements.sidecar { return "Their session file could not be used. The settings say why." }
+        return nil
+    }
+
+    /// The profile's ends as the canvas counts them, its start first, while it is selected or drawn.
+    var profileEnds: (start: CGPoint, end: CGPoint)? {
+        guard let mark = current, mark.kind == .profile, mark.points.count == 2 else { return nil }
+        return (PictureCorner.canvasPoint(mark.points[0]), PictureCorner.canvasPoint(mark.points[1]))
+    }
 
     /// The mark in words now: the one under the finger while it is drawn or moved, else the selected one.
     var current: ImageMark? {
@@ -272,6 +297,11 @@ final class PadImagePage: Identifiable {
         return words(mark) { MarkFormat.short($0, x: $1.x, y: $1.y) }
     }
 
+    /// What Copy puts on the clipboard.
+    func copied(_ mark: CanvasMark) -> String? {
+        mark.shape == .spot ? value(of: mark) : words(mark) { MarkFormat.alone($0, x: $1.x, y: $1.y) }
+    }
+
     /// A mark as VoiceOver says it.
     func spoken(_ mark: CanvasMark) -> String {
         if mark.shape == .spot { return "Value, " + (image.flatMap { ImageReadout.text($0, at: PictureCorner.pixel(at: mark.points[0], of: $0)) } ?? "") }
@@ -285,8 +315,10 @@ final class PadImagePage: Identifiable {
 
     // MARK: Canvas marks and image marks
 
+    /// A wide profile shows the strip it averages over.
     private static func canvasMark(_ mark: ImageMark) -> CanvasMark {
-        CanvasMark(id: mark.id, shape: mark.kind == .angle ? .angle : .line, points: mark.points.map(PictureCorner.canvasPoint))
+        CanvasMark(id: mark.id, shape: mark.kind == .angle ? .angle : .line, points: mark.points.map(PictureCorner.canvasPoint),
+                   width: mark.kind == .profile && mark.width > 1 ? CGFloat(mark.width) : nil)
     }
 
     /// Nil for an angle that has only one arm yet.

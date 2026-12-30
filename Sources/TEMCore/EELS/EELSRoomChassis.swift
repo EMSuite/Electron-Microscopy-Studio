@@ -407,7 +407,7 @@ package nonisolated struct EELSThicknessStats: Equatable, Sendable {
 
 extension EELSRoomFormat {
     package static func fixed(_ v: Double, _ places: Int, locale: Locale = UnitDisplay.reader) -> String {
-        v.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(places)))
+        UnitDisplay.fixed(v, places: places, locale: locale)
     }
 
     package static func sig(_ v: Double, _ digits: Int, locale: Locale = UnitDisplay.reader) -> String {

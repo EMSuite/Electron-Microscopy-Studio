@@ -15,14 +15,21 @@ package nonisolated struct ScaleEntry: Equatable {
     package var text: String
     package var unit: String
 
-    /// The typed length, or nil while the text is not a number: a comma is read in the reader's locale, a point as written.
+    /// The typed length, or nil while the text is not a number. A comma is a decimal sign like a point: an iPad's number pad has only one of
+    /// them, a keyboard both. It parts thousands only in full groups of three, and alone only where the reader's own decimal sign is the
+    /// point ("1,500"). An Arabic or Persian pad's digits and decimal sign count as written.
     package func length(locale: Locale = UnitDisplay.reader) -> Double? {
-        let typed = text.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty else { return nil }
-        if typed.contains(","), let value = try? FloatingPointFormatStyle<Double>.number.locale(locale).parseStrategy.parse(typed) {
-            return value
-        }
-        return Double(typed)
+        let typed = String(text.trimmingCharacters(in: .whitespaces).map { sign in
+            if sign == "\u{066B}" { return "." }
+            return sign.wholeNumberValue.flatMap { (0...9).contains($0) ? Character(String($0)) : nil } ?? sign
+        })
+        let commasPart = typed.wholeMatch(of: /\d{1,3}(,\d{3})+\.\d*/) != nil
+            || (locale.decimalSeparator == "." && typed.wholeMatch(of: /[1-9]\d{0,2}(,\d{3})+/) != nil)
+        if commasPart { return Double(typed.replacing(",", with: "")) }
+        if typed.wholeMatch(of: /\d{1,3}(\.\d{3})+,\d*/) != nil { return Double(typed.replacing(".", with: "").replacing(",", with: ".")) }
+        // Both signs in any other order are a slip of the finger, not a length ten times off.
+        guard !(typed.contains(".") && typed.contains(",")) else { return nil }
+        return Double(typed.replacing(",", with: "."))
     }
 
     /// Where the last unit Set Scale applied is kept, so the next Set Scale on an image without a calibration starts in it.
@@ -63,10 +70,18 @@ package enum SetScaleFormat {
         return "\(size.number) \(size.unit)/px"
     }
 
-    /// The panel's one sentence: what is still missing, or which line counts.
-    package static func hint(hasLine: Bool, hasLength: Bool) -> String {
-        if !hasLine { return "Drag a line on the image over a known length, such as the scale bar in the picture." }
-        if !hasLength { return "Type the length the selected line spans. Drag a new line to replace it." }
-        return "Uses the selected line; drag a new one to replace it."
+    /// Whether the line Set Scale uses is the selected mark; else it is the last distance drawn.
+    package static func usesSelection(_ measurements: ImageMeasurements) -> Bool { measurements.mark(measurements.selection)?.kind == .distance }
+
+    /// The panel's one sentence: what is still missing, or which line counts. `hidesDatabar`: the file has a databar, where a microscope
+    /// draws its scale bar, and the picture is shown without it.
+    package static func hint(hasLine: Bool, hasLength: Bool, usesSelection: Bool = true, hidesDatabar: Bool = false) -> String {
+        if !hasLine {
+            return hidesDatabar ? "Drag a line on the image over a known length. For the scale bar in the databar, show the databar first."
+                : "Drag a line on the image over a known length, such as the scale bar in the picture."
+        }
+        let line = usesSelection ? "the selected line" : "the last distance drawn"
+        if !hasLength { return "Type the length \(line) spans. Drag a new line to replace it." }
+        return "Uses \(line); drag a new one to replace it."
     }
 }

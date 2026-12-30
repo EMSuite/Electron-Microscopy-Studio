@@ -26,8 +26,7 @@ nonisolated final class SimulationEmptyStateTests: XCTestCase {
     /// failed on a Mac whose app has some.
     @MainActor override func setUp() async throws {
         saved = PhaseServices.library
-        PhaseServices.library = PhaseLibrary(store: PhaseLibraryStore(folder: FileManager.default.temporaryDirectory
-            .appending(path: "SimulationEmptyStateTests-\(UUID().uuidString)", directoryHint: .isDirectory)))
+        PhaseServices.library = PhaseLibrary(store: PhaseLibraryStore(folder: try folderOfThisTest()))
     }
 
     @MainActor override func tearDown() async throws {

@@ -39,6 +39,8 @@ nonisolated enum AgentDoorCoverage {
     /// Opens a file the person picks in the open panel. An agent opens the files of its Agent folder with open_file and the shipped
     /// demo documents with open_demo instead.
     static let openReason = "opens a file the person picks in the open panel; the agent uses open_file (its Agent folder) or open_demo"
+    /// The iPad's own form of the save and open panels (`PanelSheetOnPad`); the Mac's are the system's and have no row.
+    static let panelOnPadReason = "the iPad's save and open panel, where the person names a file or picks one; the agent uses the get tools and open_file"
     static let openCloseReason = "opens or closes the window's files, which stay the person's; the agent uses open_file (its Agent folder) or open_demo"
     static let goBackReason = "lets go of marks in the person's window for the session file's, which cannot be undone"
     static let startOverReason = "clears the work kept with the person's file; open_file with fresh opens a file as new and leaves that work alone"
@@ -323,6 +325,38 @@ nonisolated enum AgentDoorCoverage {
         "image.tool.\\(rawValue)": .tool("set_image_room"),
         "image.view": .tool("get_image"),
         "image.zoomBadge": .personOnly(zoomReason),
+        "image.edit.angle": .tool("edit_image"),
+        "image.edit.bin": .tool("edit_image"),
+        "image.edit.binFactor": .tool("edit_image"),
+        "image.edit.binMethod": .tool("edit_image"),
+        "image.edit.crop": .tool("edit_image"),
+        "image.edit.crop.apply": .tool("edit_image"),
+        "image.edit.crop.cancel": .tool("edit_image"),
+        "image.edit.crop.\\(side.rawValue)": .tool("edit_image"),
+        "image.edit.flipHorizontal": .tool("edit_image"),
+        "image.edit.flipVertical": .tool("edit_image"),
+        "image.edit.list": .tool("get_image_room"),
+        "image.edit.redo": .tool("edit_image"),
+        "image.edit.refusal": .tool("get_image_room"),
+        "image.edit.revert": .tool("edit_image"),
+        "image.edit.rotate": .tool("edit_image"),
+        "image.edit.sigma": .tool("edit_image"),
+        "image.edit.smooth": .tool("edit_image"),
+        "image.edit.turnLeft": .tool("edit_image"),
+        "image.edit.turnRight": .tool("edit_image"),
+        "image.edit.undo": .tool("edit_image"),
+        "image.series.addAll": .tool("set_series"),
+        "image.series.area": .tool("set_series"),
+        "image.series.chart": .tool("get_series"),
+        "image.series.frame.\\(row.id + 1)": .tool("set_series"),
+        "image.series.leaveOutDoubted": .tool("set_series"),
+        "image.series.partPixels": .tool("set_series"),
+        "image.series.reference": .tool("set_series"),
+        "image.series.refines": .tool("set_series"),
+        "image.series.showSum": .tool("set_series"),
+        "image.series.smoothing": .tool("set_series"),
+        "image.series.table": .tool("get_series"),
+        "image.series.value": .tool("set_series"),
         "indexing.addCIF": .personOnly(openReason),
         "indexing.addPreset": .tool("set_indexing_phase"),
         "indexing.bands": .tool("get_indexing"),
@@ -456,6 +490,11 @@ nonisolated enum AgentDoorCoverage {
         "maps.texture.phase": .tool("set_maps"),
         "maps.texture.phaseInspector": .tool("set_maps"),
         "menu.copyMethodsParagraph": .tool("get_methods_record"),
+        "panel.cancel": .personOnly(panelOnPadReason),
+        "panel.confirm": .personOnly(panelOnPadReason),
+        "panel.folder": .personOnly(panelOnPadReason),
+        "panel.name": .personOnly(panelOnPadReason),
+        "panel.refusal": .personOnly(panelOnPadReason),
         "particles.centreDistance": .tool("set_particles"),
         "particles.connectivity": .tool("set_particles"),
         "particles.counts": .tool("get_image_room"),
@@ -656,6 +695,7 @@ nonisolated enum AgentDoorCoverage {
         "Image · HRTEM image with frozen phonons · Simulate": .tool("run_simulation"),
         "Image · STEM image · Simulate": .tool("run_stem"),
         "Image · Particles step · Show Objects": .tool("set_particles"),
+        "Image · image series, Measure step · Align and Sum": .tool("set_series"),
         "FFT · Find Spots": .tool("set_fft_spots"),
         "Diffraction · measured pattern, Calibrate part · Calibrate": .tool("set_diffraction"),
         "Diffraction · measured pattern · Index": .tool("index_pattern"),
@@ -740,8 +780,9 @@ nonisolated enum AgentDoorCoverage {
         case .tiltList: .tool("plan_tilt")
         case .powderCSV, .powderXY: .tool("powder_pattern")
         case .phaseCIF: .gap(821)
+        case .drift: .tool("get_series")
         case .methodsRecord: .tool("get_methods_record")
-        case .imageFigure, .profile, .particles, .transform, .radialProfile, .measuredSpots, .results, .sessionReport, .hyperSpy, .hyperSpyCoreLoss,
+        case .imageFigure, .imageTIFF, .profile, .particles, .transform, .radialProfile, .measuredSpots, .results, .sessionReport, .hyperSpy, .hyperSpyCoreLoss,
              .eds, .eels, .patterns, .indexing, .maps:
             .personOnly(exportReason)
         }

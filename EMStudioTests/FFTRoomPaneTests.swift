@@ -528,21 +528,21 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
 
     /// The words and the bar stand under the picture, from its left edge, beside each other; under each other in a narrow pane; the bar alone
     /// where the words have no room; not at all where they would be cut or lie under the zoom buttons. Red under: the picture moved up for
-    /// them; the bar under the buttons; the bar on the map of a 1280 pt window, whose pane has 136 pt free under its picture.
+    /// them; the bar under the buttons; the bar on the map of a 1280 pt window, whose pane has 288 pt free under its picture; the words left where a centred picture ended.
     func testTheWordsStandOnTheGroundUnderThePicture() throws {
         func place(_ picture: CGFloat, in width: CGFloat, _ height: CGFloat, hasBar: Bool = true) -> FFTSourceGround.Place? {
             FFTSourceGround.place(picture: CGSize(width: picture, height: picture), in: CGSize(width: width, height: height), hasBar: hasBar,
                                   words: strainWords)
         }
         typealias Place = FFTSourceGround.Place
-        XCTAssertEqual(place(460, in: 460, 860), Place(frame: CGRect(x: 0, y: 668, width: 460, height: 52), words: .beside))
-        XCTAssertEqual(place(334, in: 334, 622), Place(frame: CGRect(x: 0, y: 486, width: 334, height: 52), words: .beside), "a 1280 pt window")
-        XCTAssertEqual(place(300, in: 300, 800), Place(frame: CGRect(x: 0, y: 558, width: 300, height: 86), words: .under))
-        XCTAssertEqual(place(300, in: 300, 560), Place(frame: CGRect(x: 0, y: 438, width: 300, height: 52), words: .inHeader))
+        XCTAssertEqual(place(460, in: 460, 860), Place(frame: CGRect(x: 0, y: 468, width: 460, height: 52), words: .beside))
+        XCTAssertEqual(place(334, in: 334, 622), Place(frame: CGRect(x: 0, y: 342, width: 334, height: 52), words: .beside), "a 1280 pt window")
+        XCTAssertEqual(place(300, in: 300, 800), Place(frame: CGRect(x: 0, y: 308, width: 300, height: 86), words: .under))
+        XCTAssertEqual(place(300, in: 300, 440), Place(frame: CGRect(x: 0, y: 308, width: 300, height: 52), words: .inHeader))
         XCTAssertEqual(place(460, in: 460, 860, hasBar: false)?.frame.height, 26, "words alone take less")
-        XCTAssertNil(place(460, in: 460, 540), "20 pt too low")
-        XCTAssertEqual(place(460, in: 460, 590), Place(frame: CGRect(x: 0, y: 533, width: 308, height: 52), words: .inHeader), "beside the buttons")
-        XCTAssertEqual(place(620, in: 620, 750)?.frame.width, 468, "beside the zoom buttons")
+        XCTAssertNil(place(460, in: 460, 519), "1 pt too low")
+        XCTAssertEqual(place(460, in: 460, 540), Place(frame: CGRect(x: 0, y: 468, width: 308, height: 52), words: .inHeader), "beside the buttons")
+        XCTAssertEqual(place(620, in: 620, 700)?.frame.width, 468, "beside the zoom buttons")
         XCTAssertNil(place(600, in: 900, 600), "a wide pane: its ground is beside the picture")
         XCTAssertNil(place(0, in: 0, 0))
     }
@@ -572,7 +572,7 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
                         let picture = CGSize(width: min(width, height * aspect), height: min(height, width / aspect))
                         guard let frame = FFTSourceGround.place(picture: picture, in: pane, hasBar: hasBar, words: strainWords)?.frame else { continue }
                         let isLeftOfTheButtons = frame.maxX <= width - 152 + 0.001, isAboveThem = frame.maxY <= height - 64 + 0.001
-                        XCTAssertGreaterThanOrEqual(frame.minY, (height + picture.height) / 2, "\(pane) \(aspect)")
+                        XCTAssertGreaterThanOrEqual(frame.minY, picture.height, "\(pane) \(aspect)")
                         XCTAssertTrue(CGRect(origin: .zero, size: pane).contains(frame), "\(pane) \(aspect)")
                         XCTAssertTrue(isLeftOfTheButtons || isAboveThem, "\(pane) \(aspect)")
                     }

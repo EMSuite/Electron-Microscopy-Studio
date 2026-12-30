@@ -29,11 +29,17 @@ final class PadImages {
             if oldValue != tool { lastTools.removeAll { $0 == oldValue }; lastTools.insert(oldValue, at: 0) }
         }
     }
+    /// What is done with the image on screen.
+    var step = PadImageStep.measure {
+        didSet { if step != .measure { scaleEntry = nil } }
+    }
     /// Set Scale while it is open: the known length as typed.
     var scaleEntry: ScaleEntry?
     /// The window's undo manager, handed in by the room's view.
     @ObservationIgnored weak var undoManager: UndoManager?
     let undo = UndoAvailability()
+    /// Set by the window: brings this room on screen.
+    @ObservationIgnored var comeForward: () -> Void = {}
     /// Why an image that was open could not be shown again.
     var failure: Failure?
 
@@ -69,8 +75,9 @@ final class PadImages {
         items.onFrameFailure = { [weak self] in self?.failure = Failure($0) }
     }
 
-    /// Whether any image has come on screen: until then the window shows the library, with the row of the file on its way.
-    var hasPicture: Bool { items.items.contains { $0.presentation.canvas != nil } }
+    /// Whether any image has been read: until then the window shows the library, with the row of the file on its way. One whose pixels were given
+    /// up for memory still counts: it is read again when it is shown.
+    var hasPicture: Bool { items.items.contains { $0.summary != nil } }
 
     /// The image on screen; nil before one is open or while the first is read.
     var page: PadImagePage? {
@@ -126,6 +133,7 @@ final class PadImages {
         failure = nil
         scaleEntry = nil
         pages.removeValue(forKey: item.id)?.forgetSteps()
+        item.fft.steps.forget()
         undo.refresh()
         items.close(item.id)
         items.restoreSelected()
@@ -167,6 +175,9 @@ final class PadImages {
         scaleEntry = nil
     }
 }
+
+/// The steps of the Image room.
+nonisolated enum PadImageStep: String, CaseIterable { case measure = "Measure", particles = "Particles", fft = "FFT" }
 
 extension PadImageTool {
     var pictureTool: PictureTool<PadImageTool> {

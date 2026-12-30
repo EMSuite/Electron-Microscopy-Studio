@@ -662,7 +662,9 @@ private struct DiffractionSimulationSection: View {
         SegmentedPicker(label: "Intensities",
                         items: [(false, .title("Kinematic", help: "|F|² of each reflection with the excitation envelope")),
                                 (true, .title("Dynamical", help: "The multislice's beams at a thickness, the same run as the HRTEM image"))],
-                        selection: Binding(get: { model.isDynamical }, set: { model.setDynamical($0) }))
+                        selection: Binding(get: { model.isDynamical }, set: { on in
+                            model.steps.perform(on ? .useDynamicalIntensities : .useKinematicIntensities, in: undoManager) { $0.setDynamical(on) }
+                        }))
             .disabled(model.atomModel != nil)
             .accessibilityIdentifier("diffraction.simulation.dynamical")
         if model.atomModel != nil { InspectorNote(SimulationModel.modelDynamicalSentence) }

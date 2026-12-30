@@ -260,16 +260,16 @@ a question without an AppKit window delegate.
 
 ## 2026-11-10 — One file per window: a second opened file comes up as a tab
 
-**What.** A file opened while the window holds one already (the panel, a drop, Finder, Open Recent, Reopen Last Session, a
-room's own Open) opens in a window of its own, which the system shows as a tab of the window that asked for it (#1496); of a batch, an empty
-window takes the first file and each other file gets its tab (`OpenBatch.perWindow`, `AppWindows.openInTabs`). A file that a
-window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
-last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
-through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
-window is a tab only for someone whose System Settings say so. SwiftUI can, as far as the code shows, bring up a window for a
-Finder open though the one in front holds no file; that window then closes again and the one in front takes the file (#1463).
-The launch arguments' documents (`--open`, the demos) still
-open together in the first window, which is what the UI journeys drive. The Open Files list stays until the next step.
+**What.** A file opened while the window holds one already (the panel, a drop, Finder, Open Recent, Reopen Last Session, a room's own Open) opens in a
+window of its own, which the system shows as a tab of the window that asked for it. The tabs a window asked for stand behind it in the order they were
+asked for, the last file in front, whichever window comes up first (#1496); of a batch, an empty window takes the first file and each other file gets
+its tab (`OpenBatch.perWindow`, `AppWindows.openInTabs`). A file that a window holds already comes forward there and is not read twice. Each tab
+carries its window's title, the file's name. The last-session record covers every window on screen. Close reads "Close File" in every room (#1349).
+Windows prefer tabs through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
+window is a tab only for someone whose System Settings say so. SwiftUI can, as far as the code shows, bring up a window for a Finder open though the
+one in front holds no file; that window then closes again and the one in front takes the file (#1463). The first `--open` file of a launch opens in
+the first window and each later one in a tab; the demos open together in the first window, which is what the UI journeys drive. The Open Files list
+stays until the next step.
 
 **Why.** Paul, 2026-11-10: "in EMStudio/EM I see tabs like Finder or safari. Mac4DSTEM usually opens only one dataset at a time
 anyways and should stay like this."
@@ -1062,6 +1062,27 @@ switch for every document is not a room's (control-placement).
 
 **What would reverse it.** Patterns on which the outer names hide the zero-order ones people look for.
 
+## 2026-12-28 — A sum and an edited image are images of their own
+
+**What.** Align and Sum opens the sum as a new image, in a tab of its own; the first edit of a file (crop, turn, flip, bin, smooth) opens a copy and is made there.
+Both are measured and exported in every room as any image is. The methods record names the file they come from and lists how they were made.
+The file, its marks and its saved work stay untouched. A new sum takes the place of the last one while nothing was done with that one;
+otherwise it opens beside it. An edit that moves the picture is refused while marks are on it, and every edit while FFT spots or work in the Diffraction room are.
+What to doubt about a sum is said in the Image, FFT and Diffraction rooms, and a pixel size set by hand on the file stays "set by hand" on the copy.
+
+**Why.** Marks and spots are places in pixels. An image whose pixels change under them would show old numbers on a new picture. ImageJ
+and HyperSpy make a new image for the same reasons. Moving marks along with a crop or a turn would work for some edits and not for a turn by an angle or a bin
+with a scale set by hand, so one rule holds for all.
+For the same reason an edit that moves the picture, taken back or made, ends the steps of Edit > Undo that would put marks, spots or a scale from the picture before
+on it, and the Diffraction room looks for the beam again. The steps of the Particles view, the FFT and the Diffraction
+room end with any edit, a smoothing too.
+A sum or a copy opens on the contrast its file would open on: without its outliers, or on the full range for a simulated image or an exported picture. More brightness by adding
+frames or pixels lets go of a range set by hand and keeps a full range that was asked for.
+
+**Not kept.** A sum or a copy is not saved with the file's work: Export TIFF… or Export HyperSpy File… keeps it.
+
+**What would reverse it.** People who measure first and crop later: marks can then move with the edits that keep them exact.
+
 ## 2026-12-28 — Undo in the Diffraction room covers every change, and Index's answer comes back (#1408)
 
 **What.** Each change a person makes in the Diffraction room, and the settings of one agent call, is one named step in Edit > Undo (a ring fit or
@@ -1122,6 +1143,28 @@ A simulation draws its images again after an undo in it; one that is the same in
 picture, or leaving it out again, clears the steps, for their regions would lie on other pixels.
 
 **What would reverse it.** Objects that take minutes to find: more sets could then be kept, up to a stated size.
+
+## 2026-12-29 — Undo in a simulation covers every setting, and a finished run comes back with them (#1408)
+
+**What.** Every control of the steps Crystal, Diffraction, HRTEM, CBED and STEM is a named step in Edit > Undo; positions of the Defocus slider
+less than a second apart are one. Simulate, the stored thickness shown, the ringed atom columns and opening the measured image again are not
+steps: they take nothing away that a person set. The CBED step in the sidebar is one where it switches a parallel beam to a convergent one.
+
+**Four lists of settings, by where their controls are:** the specimen, the microscope of the HRTEM image, CBED and STEM. Each picture has a
+tab of its own, and a tab its own Edit > Undo; a list used from two tabs forgets the steps of the first, so ⇧⌘Z after an undo that brought
+another tab in front belongs to the tab the undo was pressed in. The voltage is the document's, so its step sets the pattern and the image
+alike. The settings of one agent call are one undo, whichever lists they are in.
+
+**The run shown before is kept beside the one shown,** one each for HRTEM with frozen phonons, CBED and STEM, so Frozen phonons switched off by
+mistake costs one ⌘Z and not the run. It is shown when its settings are back by an undo or a redo; typed back, at the latest by Simulate.
+It is as large as the run shown: HRTEM's exit waves, about 256 MiB for most, the CBED patterns, or a STEM scan without its potential. For older
+runs, and settings never run, the picture shown stays until the next Simulate.
+
+**An undo ends a frozen-phonon run only when it changes what the run works from,** and the status line says so; the configurations that landed
+come back with a redo, for Continue. A smaller number of configurations ends the run there. A CBED or STEM run goes on to its end; settings
+undone meanwhile then have their earlier picture again, and a redo has the new one.
+
+**What would reverse it.** Runs so long that people compare more than two: more could then be kept, up to a stated size.
 
 ## 2026-12-28 — The scan's results have a table of our own (#1416)
 
@@ -1233,7 +1276,8 @@ another, and it leaves the EELS signal on the maps it computes, so the axes deci
 writes the unit in words, and its pixels are then in that unit.
 
 **On iPad** a stack opens on its first frame and says that the others are not shown yet (since the Image room of the shared open, it has them all, with a slider). iPadOS gives an app the file picked
-and not the one beside it, so there a picture opened from Files has no scale until its text file can be reached.
+and not the one beside it, and does not say whether there is one. A picture opened from Files without a scale therefore names the text file that
+may hold it, and opens with the scale from its folder in the library (#1460). That sentence is not a note of the image, which exports carry.
 
 **What would reverse it.** A GMS file with an axis in eV and no signal that is not EELS, or a text file that passes the checks and is for
 another picture.
@@ -1261,11 +1305,12 @@ lined up by its background without a word. Widening the range unasked would take
 
 ## 2026-12-29 — Words and new tables leave the picture where it is (#1397)
 
-**What.** The line above the picture is two rows of text high whatever it says, and it keeps its place while a run has no words for it. Where
-the words need more, the first warning stands by its first clause, and Show All opens the sentence and every warning. The place goes only
-with a step that has no verb. A table that fills, or Index's answer, comes to the front of the bottom area; a shut area stays shut and its
-toggle gets a dot. The Diffraction room's Readout is offered with its first ring or spot, no longer empty. The toggle opens the area on
-the new table, ⌘5 on Results, where every table has a button.
+**What.** The line above the picture is two rows of text high whatever it says, and it keeps its place while a run has no words for it.
+Where the words need more, the first warning stands by its first clause, and Show All opens the sentence and every warning. The place goes
+only with a step that has no verb; the sum of an image series keeps it in Measure, where its line says what was summed, and in any step
+where there is something to doubt about it. A table that fills, or Index's answer, comes to the front of the bottom area; a shut area stays
+shut and its toggle gets a dot. The Diffraction room's Readout is offered with its first ring or spot, no longer empty. The toggle opens the
+area on the new table, ⌘5 on Results, where every table has a button.
 
 **Why.** In the walk of 28 Dec 2026 the picture moved by 12 to 78 px when words came and went or the area opened by itself, and a click then
 missed. The second warning is one press further away than it was; the button says how many there are.
@@ -1305,3 +1350,56 @@ boundaries tell up from left but not up from down: that part follows kikuchipy's
 with an acquisition surface or a scan rotation other than zero is not corrected.
 
 **What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
+
+## 2026-12-29 — Pictures hang from the top of their pane, on a quiet ground (#1397)
+
+**What.** A fitted picture in the Image, FFT, Diffraction, Patterns, Indexing and Maps rooms stands at the top of its pane, in the middle of
+its width, with its colour key or its words right under it (`LayoutPolicy.pictureAlignment`). The free space is at the pane's foot, where the
+bottom area opens. A zoomed picture keeps its scale while its pane changes size (`zoomKeepsScale`), in Maps also when the Detail changes
+its place. The Diffraction pattern's zoom is its own (a half-side about the beam) and still counts from the pane. The ground behind the
+pictures is `PictureStage`. For VoiceOver a picture's element is as large as the picture, not as its pane.
+
+**Why.** Centred, a picture moved up by half of what its pane lost each time the bottom area opened, under the pointer of the person
+measuring on it. Preview's centred photo has no table that opens beneath it.
+
+**What would reverse it.** People who take the free ground under a wide picture for a fault in a window they never open a table in.
+
+## 2026-12-29 — FFT on iPad is the Mac's transform with a box for a finger (#1509)
+
+**What.** The iPad's Image workspace has the FFT step: the image with its box beside the transform, the spots as a list below. The transform, the
+finder, the measured spacing, the refusals, the undo steps and the three exports are the Mac app's (`FFTAnalysis`, `FFTSteps`, `FFTRoomFormat`,
+`ExportSnapshot`). New is what turns touches into them: `FFTBoxGesture` makes a drawn, moved or resized box the region that is transformed,
+and `FFTSpectrumPicture` makes a touch on the transform a bin. The step opens on the whole image with its strongest spots found, as on the Mac.
+A touch within 14 pt of a ring, or of the place across the centre, selects that spot; any other touch measures there. The angle is the Mac's, to the first measured spot, not from the horizontal as in the design's
+picture. A scale set by hand measures the spots again on the same bins, on the Mac too: they kept the spacings of the old scale before. So does the undo of one
+while the FFT is shown. Find Spots selects no spot: the last it lists is the weakest, and its spacing stood as the answer.
+
+**Why.** The same image and the same box have to give the same spacing on both. `PadFFTTwinTests` checks it from outside, as the Image room's
+test does: the Mac app transforms the region an iPad CSV names, finds and measures the same spots and writes the same CSV. A finger is
+wider than the distance between a ring and its bin, so a touch near a ring means the ring.
+
+**Not yet.** The masked inverse, strain, the HRTEM filters, the radial profile's chart (its CSV can be exported) and the comparison with a phase.
+
+**What would reverse it.** People who draw a box first every time. Then the step opens with the centred square.
+
+## 2026-12-29 — A typed comma is a decimal sign (#1308)
+
+**What.** In Set Scale, on Mac and iPad, "1,5" is one and a half in every region; a comma parts thousands only before three digits and where
+the decimal sign is the point ("1,500").
+
+**Why.** "1,5" used to be read as 1 where the decimal sign is the point, and the pixel size came out a third too small without a word.
+
+**What would reverse it.** Nothing planned.
+
+## 2026-12-29 — On iPad the room follows the file (#1302)
+
+**What.** The iPad app has one window and no list of rooms. A file opens in the room of its data, found by the Mac app's routing
+(`FileRouting`), and that room is on screen until another file opens, or an undo changes a file of another room. A file with several kinds of
+data goes to the richest one that has a room on iPad; one without any is refused with a sentence that says the Mac app opens it. A room is a
+class that conforms to `PadRoom`, with its screen, its exports and its open files in its own folder, and one line in `PadRooms.all`. The window
+(`PadWindow`) has what they share: the library, the undo manager, dropped files and an export on its way to Files.
+
+**Why.** The design has the steps of one kind of data in the top row and no place for eight rooms. The rooms are written side by side, and each
+used to need the same three files.
+
+**What would reverse it.** People who open a file in two rooms at once, an image and its spectra. Then the window needs a way to choose between them.

@@ -37,6 +37,22 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         }
     }
 
+    /// Every picture hangs from the top of its pane, a zoomed one keeps its scale when the pane changes size, and all stand on the shared
+    /// ground (#1397). Red under: a pane that centres its picture, or whose picture shrinks as the bottom area opens.
+    func testPicturesHangFromTheTopAndKeepTheirScale() throws {
+        // The databar's strip and the compared pair are aligned as well as the pictures in them.
+        for (name, tops, zooms, grounds) in [
+            ("ImagePane.swift", 2, 1, 1), ("FFTSourceImagePane.swift", 1, 1, 0), ("FFTSpectrumImagePane.swift", 1, 1, 0), ("FFTRoom.swift", 0, 0, 1),
+            ("DiffractionRoom.swift", 1, 0, 1), ("MapsRoom.swift", 1, 1, 1), ("PatternsRoom.swift", 2, 2, 1), ("IndexingRoom.swift", 3, 3, 2),
+            ("IndexingCompare.swift", 2, 1, 0),
+        ] {
+            let source = try ui(name)
+            XCTAssertEqual(source.components(separatedBy: "alignment: LayoutPolicy.pictureAlignment)").count - 1, tops, name)
+            XCTAssertEqual(source.components(separatedBy: ".zoomKeepsScale(zoomModel, box: box)").count - 1, zooms, name)
+            XCTAssertEqual(source.components(separatedBy: ".background(PictureStage(), ignoresSafeAreaEdges: [])").count - 1, grounds, name)
+        }
+    }
+
     /// Every segmented control of the Image room is the full-width `SegmentedPicker`, none a `Picker` in a row; ids kept.
     /// Red under: a `.pickerStyle(.segmented)` back, a leading `InspectorRow` label, an identifier dropped.
     func testImageRoomSegmentedControlsAreSegmentedPickers() throws {

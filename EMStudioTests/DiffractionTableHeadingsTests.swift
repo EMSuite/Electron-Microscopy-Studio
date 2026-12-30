@@ -42,6 +42,7 @@ nonisolated final class DiffractionTableHeadingsTests: XCTestCase {
         XCTAssertEqual(room.components(separatedBy: stripes).count - 1, 2, "the Readout and the Spots table")
     }
 
+    #if os(macOS)   // the Mac window's sizes; the iPad's bars are larger
     /// The table is a tab of the bottom area with no header of its own (the area's tab header names it, #1112), so the area at its
     /// ideal share of a 1400 × 876 window's column (the toolbar, 52 pt, and the infobar off), less that tab header and its divider,
     /// holds the table's header and seven rows. Mutation: a header row of the room's over the table, or the area at its floor (140 pt).
@@ -58,4 +59,5 @@ nonisolated final class DiffractionTableHeadingsTests: XCTestCase {
         XCTAssertFalse(room.contains("ProcessPaneHeader("), "no header row over a table")
         XCTAssertFalse(room.contains("diffractionReadoutHeight"), "no fixed strip")
     }
+    #endif
 }

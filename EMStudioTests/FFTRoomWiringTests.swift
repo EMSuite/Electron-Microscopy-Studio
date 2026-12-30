@@ -6,7 +6,6 @@ import ShellInspector
 import ShellLayout
 import XCTest
 import SwiftUI
-import AppKit
 import TEMCore
 import TEMSession
 import ImagoFFT
@@ -151,6 +150,7 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         }
     }
 
+    #if os(macOS)   // reads the pop-up button the Mac draws
     /// The real control, hosted in its inspector row (#629: it left the pane header), shows the plain name of the view the pane
     /// shows on its face and stays inside the narrowest inspector's row, in each state where that view has a reason (a filter's view never does: the owner leaves it when its result
     /// goes); and its items are the entries, each disabled as its entry says.
@@ -205,6 +205,7 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         XCTAssertTrue(control.contains("Text(entry.title).tag(entry.view).disabled(!entry.isEnabled)"),
                       "each item shows its entry's title and is disabled exactly when its entry is")
     }
+    #endif
 
     /// The words under a view whose product is not there yet are the owner's state, read by the pane's own call: the Masked
     /// Inverse waits by cause — nothing measured (a refused or peakless spot counts for nothing), measured spots none In

@@ -24,7 +24,7 @@ nonisolated final class ParticlesJourney: Journey {
             XCTAssertEqual(counted, "5", "counted objects")
         }
         try step("the pointer over a disc names the object") {
-            // The 70-px disc at (330, 380) of the 512-px square image, which is fitted to the pane and centred in it.
+            // The 70-px disc at (330, 380) of the 512-px square image, which `image.view` frames.
             let pane = waitFor("image.view")
             let side = min(pane.frame.width, pane.frame.height)
             let x = (pane.frame.width - side) / 2 + side * 330 / 512, y = (pane.frame.height - side) / 2 + side * 380 / 512

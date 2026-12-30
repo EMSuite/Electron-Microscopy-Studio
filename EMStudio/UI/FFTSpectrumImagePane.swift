@@ -654,6 +654,7 @@ struct FFTSpectrumImagePane: View {
                 .border(.separator)
                 .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, spectrum: spectrum, geometry: geometry) })
                 .zoomPanWheel(zoomModel, box: box)
+                .zoomKeepsScale(zoomModel, box: box)
                 // Simultaneous, so ZoomPan's drag (its 10 pt threshold) still pans.
                 .simultaneousGesture(SpatialTapGesture().onEnded { click(at: $0.location, spectrum: spectrum, geometry: geometry) })
                 .contextMenu { Button("Reset Zoom") { resetZoom() } }
@@ -675,7 +676,6 @@ struct FFTSpectrumImagePane: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .fftPaneAccessibility(
             label: "Fourier transform",
             value: FFTPaneFormat.spokenSubject(crop: spectrum.key.crop, width: spectrum.width, height: spectrum.height)
@@ -683,6 +683,7 @@ struct FFTSpectrumImagePane: View {
             identifier: "fft.spectrumPane")
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         .pictureZoomControl(zoomModel)
     }
 

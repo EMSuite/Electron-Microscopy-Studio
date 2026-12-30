@@ -118,4 +118,12 @@ nonisolated final class ImageTIFFTests: XCTestCase {
             guard case ImageTIFF.Refusal.tooLarge = $0 else { return XCTFail("\($0)") }
         }
     }
+
+    /// The refusal is read on screen, so its numbers have the reader's decimal mark.
+    func testTheRefusalHasTheReadersDecimalMark() {
+        let refusal = ImageTIFF.Refusal.tooLarge(bytes: 5_100_000_000)
+        UnitDisplay.$asked.withValue(Locale(identifier: "de_DE")) {
+            XCTAssertTrue(refusal.localizedDescription.hasPrefix("The TIFF would be 5,1 GB; a TIFF holds at most 4,2 GB."), refusal.localizedDescription)
+        }
+    }
 }

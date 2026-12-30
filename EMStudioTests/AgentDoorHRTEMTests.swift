@@ -95,21 +95,23 @@ nonisolated final class AgentDoorHRTEMTests: XCTestCase {
 
         // The phase as the library's Show gives it (the library is the person's, so the test does not write into it).
         simulation.diffraction.setCrystal(.phase(PhaseCrystal(id: "mp-149", name: "Si", structure: CrystalPresets.silicon)))
-        // The zone axis, voltage and camera length of one call are one step of Edit > Undo (#1408).
+        // One call is one undo, whichever lists it changes (#1408).
         let undo = UndoManager()
         undo.groupsByEvent = false
         state.undoManager = undo
         let room = state.navigation.workspaceArea
         let unset = simulation.diffraction.setup
-        undo.beginUndoGrouping()
-        let turned = try await call("set_simulation", ["zone_axis": "1 1 1", "voltage_kv": 120, "camera_length_mm": 500])
-        undo.endUndoGrouping()
+        let thickness = simulation.multislice.thicknessNM
+        let turned = try await call("set_simulation", ["zone_axis": "1 1 1", "voltage_kv": 120, "camera_length_mm": 500, "thickness_nm": 7])
         XCTAssertFalse(turned.refused, turned.text)
         XCTAssertEqual(simulation.diffraction.typedBeamKV, 120)
+        XCTAssertEqual(simulation.multislice.thicknessNM, 7)
         XCTAssertEqual(undo.undoActionName, "Change Simulation")
+        XCTAssertEqual(simulation.multislice.optics.volts, 120_000)
         undo.undo()
         XCTAssertNil(DiffractionSetupChange(from: simulation.diffraction.setup, to: unset))
-        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(simulation.multislice.thicknessNM, thickness)
+        XCTAssertFalse(undo.canUndo, "one undo took the whole call back")
         state.undoManager = nil
         state.selectWorkspace(room)
         let voltage = try XCTUnwrap(unset.typedBeamKV)

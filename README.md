@@ -73,11 +73,11 @@ written beside your data. File > Start Over… clears it, except for marks. The 
 
 The rooms:
 
-- **Image**: calibration (the file's, or Set Scale: a line over a known length gives the pixel size), colormap, contrast and gamma; distances, angles, line profiles and particles (in the whole image or a region; touching ones are split); image stacks.
+- **Image**: calibration (the file's, or Set Scale: a line over a known length gives the pixel size), colormap, contrast and gamma; distances, angles, line profiles and particles (in the whole image or a region; touching ones are split); image stacks, and their sum with the drift taken out; crop, turn, flip, bin and smooth on a copy; TIFF for ImageJ, HyperSpy and GMS.
   Your marks are kept when you close the file; Save to Session writes them to a file next to the image, to share. An SEM TIFF shows the microscope's settings. A databar is
   found on any image and left out of every measurement; a switch puts it back, and Settings > Images shows it under the picture.
 - **FFT**: the transform of the image or a region, spots and their d-spacings, the radial profile, a masked inverse,
-  ABSF and Wiener filters, and strain maps by geometric phase analysis (checked on planted fields only). The transform
+  ABSF and Wiener filters, and strain maps by geometric phase analysis (checked on planted fields and on one simulated image). The transform
   exports as a PNG, or as a PDF or SVG figure with its rings and labels as vectors.
 - **EDS**: Velox and GMS spectrum images, and SEM-EDS maps, line scans and spectra. Pick elements from the periodic
   table or let Auto ID suggest them, then get net, wt%, at% and thickness maps, regions, and the Cliff-Lorimer

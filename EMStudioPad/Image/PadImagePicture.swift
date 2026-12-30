@@ -7,7 +7,6 @@
 import ImagoCore
 import ShellCanvas
 import ShellControls
-import ShellMetal
 import ShellPad
 import SwiftUI
 import TEMCore
@@ -19,13 +18,22 @@ struct PadImagePicture: View {
     let context: PadPictureContext
 
     var body: some View {
-        let canvas = page.canvas
+        let canvas = page.canvas, presentation = page.item.presentation
         PictureCanvas(canvas, fit: context.fit, clear: context.clear, label: page.spoken, value: page.value) { geometry in
-            PadImagePixels(presentation: page.item.presentation, geometry: geometry)
+            if let pixels = presentation.canvas {
+                PadCanvasPixels(pixels: pixels, colormap: presentation.colormap, window: presentation.displayFractions, gamma: Float(presentation.gamma), geometry: geometry)
+            }
+            PadProfilePlaces(page: page, geometry: geometry)
         } actions: { mark in
             PadMarkButtons(page: page, mark: mark)
         }
-        .padPictureCorner(context) { PadImageScaleBar(page: page, width: context.fit.width) }
+        .padPictureCorner(context) {
+            if presentation.showsScaleBar, let image = page.image {
+                let sampling = ImageScaleBar.sampling(image)
+                PadPictureScaleBar(perPixel: sampling.perPixel, unit: sampling.label, pixels: image.width, width: context.fit.width, zoom: canvas.zoom)
+                    .padding(.bottom, page.item.databarHeight(in: context.fit))
+            }
+        }
         .onChange(of: canvas.selection) { page.select($1) }
         .onChange(of: page.measurements.marks, initial: true) { page.refresh() }
         #if DEBUG
@@ -34,39 +42,47 @@ struct PadImagePicture: View {
     }
 }
 
-/// The pixels as the item's display settings draw them.
-private struct PadImagePixels: View {
-    let presentation: ImagePresentation
-    let geometry: CanvasGeometry
-
-    var body: some View {
-        if let canvas = presentation.canvas {
-            let window = presentation.displayFractions
-            // The Metal view counts from the pane's middle; the picture may stand beside it, clear of the tray and the settings.
-            let offset = CGSize(width: geometry.offset.width + geometry.center.x - geometry.pane.width / 2,
-                                height: geometry.offset.height + geometry.center.y - geometry.pane.height / 2)
-            MetalImageView(pixels: canvas.values, width: canvas.width, height: canvas.height, contentVersion: canvas.contentVersion,
-                           colormap: presentation.colormap, displayLo: window.low, displayHi: window.high, gamma: Float(presentation.gamma),
-                           pixelScale: canvas.scale, nativePixels: canvas.metalNative)
-                .displayTransform(MetalDisplayTransform(paneSize: geometry.pane, imageBox: geometry.box, zoom: geometry.zoom, offset: offset))
-                .frame(width: geometry.pane.width, height: geometry.pane.height)
-                .allowsHitTesting(false)
-        }
+extension OpenItem {
+    /// The height of a databar shown at the bottom of the picture, which lies in `fit`: the scale bar stands above its words.
+    func databarHeight(in fit: CGRect) -> CGFloat {
+        guard keepsDatabar, let cut = databarCut, cut.edge == .bottom, let height = session.image?.height, height > 0 else { return 0 }
+        return fit.height * CGFloat(cut.strip.height) / CGFloat(height)
     }
 }
 
-/// A view of its own, so a pinch redraws the bar and not the picture's owner.
-private struct PadImageScaleBar: View {
+/// Which end of the selected profile is 0, and the place on it that is read in the chart.
+private struct PadProfilePlaces: View {
     let page: PadImagePage
-    /// The whole picture's width on screen at 1x.
-    let width: CGFloat
+    let geometry: CanvasGeometry
+    @ScaledMetric(relativeTo: .footnote) private var gap = 20.0
+    /// The canvas draws the line over it, so it is wide enough to show on both sides.
+    private static let dot = 18.0
 
     var body: some View {
-        if page.item.presentation.showsScaleBar, let image = page.image {
-            let sampling = ImageScaleBar.sampling(image)
-            ScaleBar(unitsPerPoint: ImageScaleBar.unitsPerPoint(perPixel: sampling.perPixel, imageWidth: image.width, boxWidth: width,
-                                                                zoom: page.canvas.zoom.state.drawZoom),
-                     unitLabel: sampling.label)
+        if let ends = page.profileEnds {
+            let start = geometry.point(ofPixel: ends.start), end = geometry.point(ofPixel: ends.end)
+            let (dx, dy) = (end.x - start.x, end.y - start.y), length = hypot(dx, dy)
+            ZStack {
+                if length > 0 {
+                    // Before the start, on the line's own course, where neither the line nor its handle lies.
+                    Text(verbatim: "0")
+                        .font(PictureLook.labelFont)
+                        .foregroundStyle(.yellow)
+                        .padding(.horizontal, PictureLook.labelPadding)
+                        .background(.black.opacity(PictureLook.plateOpacity), in: .rect(cornerRadius: PictureLook.labelRadius))
+                        .position(CGPoint(x: start.x - dx / length * gap, y: start.y - dy / length * gap))
+                }
+                if let at = page.profileReading {
+                    Circle()
+                        .fill(.blue)
+                        .strokeBorder(.white, lineWidth: 3)
+                        .frame(width: Self.dot, height: Self.dot)
+                        .position(CGPoint(x: start.x + dx * at, y: start.y + dy * at))
+                }
+            }
+            .frame(width: geometry.pane.width, height: geometry.pane.height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }
@@ -77,7 +93,7 @@ private struct PadMarkButtons: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button("Copy", systemImage: "document.on.document") { UIPasteboard.general.string = page.value(of: mark) }
+            Button("Copy", systemImage: "document.on.document") { UIPasteboard.general.string = page.copied(mark) }
                 .accessibilityIdentifier("pad.image.mark.copy")
             Button("Delete", systemImage: "trash", role: .destructive) { page.canvas.selection = mark.id; page.canvas.removeSelection() }
                 .accessibilityIdentifier("pad.image.mark.delete")

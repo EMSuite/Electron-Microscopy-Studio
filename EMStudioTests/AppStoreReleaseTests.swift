@@ -141,7 +141,8 @@ nonisolated final class AppStoreReleaseTests: XCTestCase {
         let project = try String(contentsOf: root.appendingPathComponent("EMStudio.xcodeproj/project.pbxproj"), encoding: .utf8)
         XCTAssertEqual(project.components(separatedBy: "PRODUCT_NAME = \"$(MACEM_APP_NAME_$(MACEM_STORE_BUILD))\";").count - 1, 3)
         XCTAssertEqual(project.components(separatedBy: "INFOPLIST_KEY_CFBundleDisplayName = \"$(PRODUCT_NAME)\";").count - 1, 3)
-        XCTAssertEqual(project.components(separatedBy: "PRODUCT_MODULE_NAME = EMStudio;").count - 1, 3, "the module never changes")
+        XCTAssertEqual(project.components(separatedBy: "PRODUCT_MODULE_NAME = EMStudio;").count - 1, 6,
+                       "the module never changes: three configurations of the Mac app, three of the iPad app")
         for plist in ["EMStudio/Info.plist", "EMStudio/Info-Direct.plist"] {
             let info = try XCTUnwrap(PropertyListSerialization.propertyList(
                 from: Data(contentsOf: root.appendingPathComponent(plist)), format: nil) as? [String: Any])
