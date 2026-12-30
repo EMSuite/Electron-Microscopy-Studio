@@ -27,7 +27,7 @@ extension PadParticlesPage {
     var sentence: PadSentence {
         if let notice { return PadSentence(.check, notice) }
         // While a finger has the box, the box comes first.
-        if canvas.touch.live?.isBox == true, let region {
+        if canvas.touch.live?.shape == .rectangle, let region {
             return PadSentence(.result, "Region \(region.width) \u{00D7} \(region.height) px", detail: "Left \(region.col), top \(region.row)")
         }
         let scale = scale ?? ParticleScale(perPixel: 1, unit: "px")

@@ -94,7 +94,7 @@ final class PadRegionBox<Owner: PadRegionOwner> {
 
     /// The box under the finger, at each of its places; nil once there is none.
     func follow(_ live: CanvasMark?) {
-        guard let live, live.isBox else {
+        guard let live, live.shape == .rectangle else {
             // Lifted, and `take` has it already; or the system or a second finger took the touch away, and nothing of it stays.
             if gesture != nil { letGo() }
             return
@@ -135,7 +135,7 @@ final class PadRegionBox<Owner: PadRegionOwner> {
     /// The canvas has changed the box: a finger lifted, or a key or VoiceOver moved it.
     private func take(_ change: CanvasChange) {
         guard let owner else { return }
-        if case .added(let mark) = change, !mark.isBox {
+        if case .added(let mark) = change, mark.shape != .rectangle {
             owner.refresh()
             return owner.took(mark)
         }
