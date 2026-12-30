@@ -15,7 +15,7 @@ import UniformTypeIdentifiers
 final class PadRooms {
     /// Every room of the app. A new room has its line here; the rest of it is in its own folder.
     static func all() -> [any PadRoom] {
-        [PadImages(), PadEDS(), PadEELS(), PadMaps()]
+        [PadImages(), PadEDS(), PadEELS(), PadMaps(), PadSimulations()]
     }
 
     /// The room that came to the front last stands first.
@@ -47,7 +47,7 @@ final class PadRooms {
         let names = rooms.flatMap(\.extensions)
         extensions = Set(names)
         contentTypes = extensions.sorted().compactMap { UTType(filenameExtension: $0) }
-        fileKinds = rooms.map(\.fileKinds).formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        fileKinds = rooms.map(\.fileKinds).filter { !$0.isEmpty }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
         for room in rooms {
             room.comeForward = { [weak self, weak room] in if let room { self?.bringForward(room) } }
         }

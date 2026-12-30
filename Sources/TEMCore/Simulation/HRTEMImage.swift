@@ -120,7 +120,12 @@ package nonisolated enum HRTEMImage {
             func gb(_ b: Int) -> String { UnitDisplay.number(Double(b) / Double(1 << 30), digits: 2) }
             switch self {
             case let .overBudget(required, budget):
-                return "This run needs about \(gb(required)) GB, more than the \(gb(budget)) GB this Mac allows a run: lower the thickness."
+                #if os(iOS)
+                let device = "iPad"
+                #else
+                let device = "Mac"
+                #endif
+                return "This run needs about \(gb(required)) GB, more than the \(gb(budget)) GB this \(device) allows a run: lower the thickness."
             case let .gridTooLarge(nx, ny):
                 return "One unit of this specimen needs a \(nx) × \(ny) grid, more than a run may have: choose a smaller unit (another zone axis)."
             }

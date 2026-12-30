@@ -1427,6 +1427,12 @@ beside the beam, and nobody can drag a circle onto a ring they do not see. A pat
 
 **What would reverse it.** A ring of the shared canvas's own.
 
+## The STEM step on iPad is a room of its own (30 December 2026, #1542)
+
+A simulation is no file yet, so `PadSimulations` keeps its own open items and pages, apart from the images'. Every setting is a step of the
+document's own recorders, the Mac's, and every number and picture comes from `STEMDocument`. What iPadOS asks of a long run (no locking, a stop
+in the background, memory given back) hangs on the room and not on its view: a run goes on while another room's file is on screen.
+
 ## 2026-12-30 — The EDS room on iPad keeps the Mac's state and has three steps (#1302)
 
 **What.** `PadEDS` owns a Mac `AppState` of which only the EDS room is used, so elements, fit, kept work, SEM additions and exports are the Mac's own
