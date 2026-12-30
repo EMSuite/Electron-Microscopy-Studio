@@ -58,6 +58,7 @@ final class PanelRun {
     /// The blue button: asks for the folder when there is none yet, for a file that would be replaced, and ends the panel.
     func confirm() {
         refusal = nil
+        staysAfterBrowsing = false   // a folder choice that was cancelled is over
         guard opens == nil, let folder else {
             isBrowsing = true
             return
@@ -103,7 +104,11 @@ final class PanelRun {
         }
     }
 
-    func cancel() { isOver = true }
+    func cancel() {
+        answer = .cancel   // also where an answer was given and the sheet is still up
+        panel.url = nil
+        isOver = true
+    }
 
     /// The sheet is off the screen: now the action goes on, and may ask the next thing.
     func gone() { pending.end(answer) }

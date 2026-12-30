@@ -168,7 +168,7 @@ struct PadCanvasPixels: View {
                             height: geometry.offset.height + geometry.center.y - geometry.pane.height / 2)
         MetalImageView(pixels: pixels.values, width: pixels.width, height: pixels.height, contentVersion: pixels.contentVersion,
                        colormap: colormap, displayLo: window.low, displayHi: window.high, gamma: gamma,
-                       pixelScale: pixels.scale, nativePixels: pixels.metalNative)
+                       pixelScale: pixels.scale, nativePixels: pixels.metalNative, transfer: pixels.transfer)
             .displayTransform(MetalDisplayTransform(paneSize: geometry.pane, imageBox: geometry.box, zoom: geometry.zoom, offset: offset))
             .frame(width: geometry.pane.width, height: geometry.pane.height)
             .allowsHitTesting(false)
