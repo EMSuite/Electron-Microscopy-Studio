@@ -16,6 +16,8 @@ import UIKit
 struct PadPatternPicture: View {
     let page: PadPatternPage
     let context: PadPictureContext
+    /// The calculated rings, in Powder.
+    var powder: PowderTable?
 
     private struct Source: Equatable {
         let generation: Int
@@ -30,9 +32,23 @@ struct PadPatternPicture: View {
                 PadCanvasPixels(pixels: pixels, colormap: presentation.colormap, window: presentation.displayFractions, gamma: Float(presentation.gamma), geometry: geometry)
             }
             PadPatternRings(page: page, geometry: geometry)
+            switch page.step {
+            case .calibrate: EmptyView()
+            case .index, .tiltPlan: PadIndexMarks(page: page, context: context, geometry: geometry)
+            case .powder: if let powder { PadPowderRings(page: page, table: powder, context: context, geometry: geometry) }
+            case .thickness: PadThicknessMarks(page: page, geometry: geometry)
+            }
         } actions: { mark in
             if !page.isRing(mark) { PadSpotButtons(page: page, mark: mark) }
         }
+        // Index's spots are no marks of the canvas, so a touch on one is read here.
+        .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+            let geometry = canvas.geometry
+            guard geometry.pointsPerPixel > 0, let pixel = geometry.pixel(at: tap.location) else { return }
+            let reach = 22 / geometry.pointsPerPixel
+            if page.step == .index { page.select(page.indexSpot(at: pixel, reach: reach)) }
+            if let powder { page.selectPowderPeak(page.powderPeak(at: pixel, reach: reach, in: powder)) }
+        }, isEnabled: page.step == .index || page.step == .powder)
         .padPictureCorner(context) { PadPatternScaleBar(page: page, width: context.fit.width) }
         .modifier(PadCanvasHandles(canvas: canvas, context: context))
         .task(id: Source(generation: page.item.session.generation, log: page.view.useLog)) { await page.show() }
@@ -60,7 +76,7 @@ private struct PadPatternRings: View {
                                                       dash: page.isScale(ring.isCalibrating) ? [6, 4] : [])
                 }
             }
-            if page.tool == .adjust, let shown = page.shownRing {
+            if page.step == .calibrate, page.tool == .adjust, let shown = page.shownRing {
                 if page.isCalibrating || page.ring.reach != nil {
                     // Where the fit looks for the ring.
                     let annulus = shown.ring.annulus

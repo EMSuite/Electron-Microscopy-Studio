@@ -369,7 +369,7 @@ enum RoomExportList {
             let isSimulation = DemoDocuments.isSimulation(item.url)
             let hasRows = isSimulation ? !SimulationEmptyState.spotRows(of: item, image: image).isEmpty : !analysis.indexSpotRows.isEmpty
             guard hasRows else { return nil }
-            return csv(ExportSnapshot.diffractionSpotsCSV(analysis, image: image, openItems: openItems, simulation: isSimulation),
+            return csv(ExportSnapshot.diffractionSpotsCSV(analysis, image: image, openItems: openItems, simulation: isSimulation, dynamical: item.dynamicalBeams),
                        DiffractionReadoutExport.spotsBaseName(of: image.fileName), "The spots as the Spots table lists them")
         case .tiltList:
             guard let plan = item.diffractionHolder.plan(analysis: analysis, image: image) else { return nil }

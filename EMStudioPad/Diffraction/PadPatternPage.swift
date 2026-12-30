@@ -18,6 +18,7 @@ import TEMCore
 import TEMSession
 
 nonisolated enum PadPatternTool: String, CaseIterable { case adjust, spot }
+nonisolated enum PadPatternStep: String, CaseIterable { case calibrate = "Calibrate", index = "Index", tiltPlan = "Tilt Plan", powder = "Powder", thickness = "Thickness" }
 
 @Observable
 final class PadPatternPage: Identifiable {
@@ -28,6 +29,29 @@ final class PadPatternPage: Identifiable {
     @ObservationIgnored private weak var room: PadImages?
 
     private(set) var ring: RingInHand
+    /// Each pattern keeps its step while it is open.
+    var step = PadPatternStep.calibrate {
+        didSet {
+            guard step != oldValue else { return }
+            tool = .adjust
+            cancelCalibrating()
+            goOn()
+            if step == .powder { openPowder() }
+            refresh()
+        }
+    }
+    /// The other pattern the tilt axis is calibrated from.
+    var tiltPartnerID: OpenItem.ID?
+    /// The calculated peak picked in Powder.
+    var powderPeakID: PowderRow.ID? {
+        guard let pickedPeak, pickedPeak.setup == item.diffractionPowder.setup, pickedPeak.crystal == analysis.crystal else { return nil }
+        return pickedPeak.id
+    }
+    /// A peak is numbered within its pattern: with another setup or crystal the number is another peak's.
+    private var pickedPeak: (id: PowderRow.ID, setup: DiffractionPowder.Setup, crystal: DiffractionCrystal)?
+    @ObservationIgnored private var hasOpenedPowder = false
+    /// The Materials Project's candidates for Find Phases.
+    @ObservationIgnored let phaseSearch = MaterialsProjectPhaseSearch()
     /// The standard's ring is being picked: the bottom line's button calibrates.
     var isCalibrating: Bool { standardBefore != nil }
     /// The standard and its ring as they were when Calibrate opened.
@@ -96,6 +120,7 @@ final class PadPatternPage: Identifiable {
     var view: DiffractionViewState { item.diffractionView }
     var image: CalibratedImage? { item.session.image }
     private var undoManager: UndoManager? { room?.undoManager }
+    var stepsUndoManager: UndoManager? { undoManager }
 
     /// Draws the pattern and looks for the beam, once each.
     func show() async {
@@ -117,6 +142,11 @@ final class PadPatternPage: Identifiable {
 
     /// The canvas shows the ring and the spots again, and what is selected.
     func refresh() {
+        // Index shows its spots itself: on the canvas a finger could drag one off its place, and it would lose its intensity.
+        guard step == .calibrate else {
+            if !canvas.marks.isEmpty { canvas.marks = [] }
+            return
+        }
         var marks: [CanvasMark] = []
         // With Spot in hand the ring rests: its line would be one more mark among the spots.
         if tool == .adjust, let centre { marks.append(CanvasMark(id: ringID, shape: .line, points: [centre, ring.point(about: centre)])) }
@@ -144,6 +174,7 @@ final class PadPatternPage: Identifiable {
 
     /// A touch on the canvas selected a spot, the ring or nothing.
     func touched(_ id: CanvasMark.ID?) {
+        guard step == .calibrate else { return }
         let spot = analysis.spots.contains { $0.id == id } ? id : nil
         // The ring has no row: it stays in hand while a fitted ring's row is selected.
         if spot != nil || analysis.spots.contains(where: { $0.id == view.selection }) { select(spot) } else { refresh() }
@@ -155,16 +186,41 @@ final class PadPatternPage: Identifiable {
         refresh()
     }
 
+    func selectZoneAxis(_ uvw: SIMD3<Int>?) {
+        goOn()
+        item.diffractionHolder.selected = uvw
+    }
+
+    func selectPowderPeak(_ id: PowderRow.ID?) {
+        goOn()
+        pickedPeak = id.map { ($0, item.diffractionPowder.setup, analysis.crystal) }
+    }
+
+    /// The Mac's section starts on X-rays. Here the step begins with the pattern's own rings, unless its powder pattern was set up before.
+    private func openPowder() {
+        // Not before the kept setup is back: one made here would stand in its way.
+        guard !hasOpenedPowder, room?.work.restoring.contains(.image(item.id)) != true else { return }
+        hasOpenedPowder = true
+        if item.diffractionPowder.work == nil { item.diffractionPowder.setKind(.rings) }
+    }
+
+    func refuse(_ title: String, _ reason: String) { refusal = Refusal(title: title, reason: reason) }
+
     /// The person goes on: what was refused is answered.
     func goOn() { refusal = nil }
 
     /// A step was undone or redone, or no longer fitted. What it ended is said.
-    func stepped(_ outcome: UndoOutcome) {
+    /// - Parameter shown: The step it was made in; unseen, an undo looks like none.
+    func stepped(_ outcome: UndoOutcome, in shown: PadPatternStep? = nil) {
+        // Not out of a calibration: leaving that is a step itself.
+        if let shown, !isCalibrating { step = shown }
         goOn()
         if !outcome.ran {
             refusal = Refusal(title: outcome.direction == .undo ? "Not undone" : "Not redone", reason: "\(outcome.name.text) no longer fits what is there now.")
         } else if analysis.stoppedByUndo.contains(.ringFitStopped) {
             refusal = Refusal(title: "The ring fit stopped", reason: "An undo or redo changed what it works from.")
+        } else if analysis.stoppedByUndo.contains(.indexStopped) {
+            refusal = Refusal(title: "Index stopped", reason: "An undo or redo changed what it works from.")
         }
         refresh()
     }
@@ -172,9 +228,16 @@ final class PadPatternPage: Identifiable {
     /// The frames other than the one shown that rings or spots were measured on, counted from 1.
     var otherFrames: [Int] { Set(rows.compactMap { frames[$0.id] }).subtracting([item.frame]).map { $0 + 1 }.sorted() }
 
-    /// The rings and spots kept with the file are back: they were fitted again on the frame shown.
-    func noteFrames() {
-        for row in rows where frames[row.id] == nil { frames[row.id] = item.frame }
+    /// The work kept with the file is back: its rings and spots were fitted again on the frame shown.
+    func cameBack() {
+        noteFrames()
+        if step == .powder { openPowder() }
+    }
+
+    func noteFrames() { noteFrames(on: item.frame) }
+
+    func noteFrames(on frame: Int) {
+        for row in rows where frames[row.id] == nil { frames[row.id] = frame }
     }
 
     // MARK: Steps
@@ -299,10 +362,36 @@ final class PadPatternPage: Identifiable {
         set(.changeDeltaQ) { $0.typedDeltaQ = deltaQ }
     }
 
+    func setVoltage(_ kV: Double) {
+        guard kV > 0 else { return refusal = Refusal(title: "Voltage not set", reason: "It must be more than zero.") }
+        set(.changeVoltage) { $0.typedBeamKV = kV }
+    }
+
+    /// The crystal Index and the readout compare with.
+    func use(_ crystal: DiffractionCrystal) {
+        goOn()
+        view.selection = nil
+        analysis.show(crystal, undoManager: undoManager)
+        refresh()
+    }
+
+    /// Steps made one right after the other are one undo.
+    func selectSolution(_ index: Int) {
+        guard analysis.solutions.indices.contains(index) else { return }
+        goOn()
+        analysis.steps.nudge(.changeSolution, in: undoManager) { $0.selectSolution(index) }
+    }
+
+    func stopFinding() {
+        item.diffractionPhases.stop()
+        phaseSearch.stop()
+    }
+
     func setCentre(row: Double, column: Double) { set(.changeCentre) { $0.setCentre(row: row, column: column) } }
 
     /// Takes the pattern's steps off the window's list. For one that closes.
     func forgetSteps() {
+        stopFinding()
         rings.forget()
         undoManager?.removeAllActions(withTarget: self)
     }
@@ -333,6 +422,8 @@ final class PadPatternPage: Identifiable {
         }
         // While it is dragged, a spot has no fitted centre and so no number.
         guard canvas.touch.live?.id != mark.id, let row = rows.first(where: { $0.id == mark.id }) else { return nil }
+        // Index finds dozens, and their words would cover the pattern: those have theirs while selected, as on the Mac.
+        if mark.id != view.selection, analysis.spots.contains(where: { $0.id == mark.id && $0.intensity != nil }) { return nil }
         return row.d.map(PadPatternFormat.spacing) ?? row.radiusPx.map(PadPatternFormat.radius)
     }
 

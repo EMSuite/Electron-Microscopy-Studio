@@ -22,7 +22,7 @@ extension PadImages {
             let restore: (ImageWork, WorkBlobs) -> Task<Void, Never>? = { [weak self, weak item] saved, _ in
                 guard let self, let item else { return nil }
                 // Work on a pattern was kept with the file: it is one, whatever is deleted from here on.
-                if saved.diffraction != nil, saidPattern[item.id] == nil { saidPattern[item.id] = true }
+                if saved.isOnPattern, saidPattern[item.id] == nil { saidPattern[item.id] = true }
                 return item.restore(saved, in: items)
             }
             work.follow(.image(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent, section: item.workSection,
@@ -33,10 +33,17 @@ extension PadImages {
             leaveMarks?(item)
         }
         items.onStep = { [weak self] item, model, outcome in
-            guard let self, model == .diffraction else { return }
+            let shown: PadPatternStep?
+            switch model {
+            case .diffraction: shown = nil
+            case .holder: shown = .tiltPlan
+            case .powder: shown = .powder
+            default: return
+            }
+            guard let self else { return }
             show(item.id, asPattern: true)
             comeForward()
-            patterns[item.id]?.stepped(outcome)
+            patterns[item.id]?.stepped(outcome, in: shown)
         }
     }
 
@@ -81,16 +88,21 @@ extension PadImages {
 
     /// What closing the file loses of a pattern, in words: it could not be written. Nil where all is kept. Asks the disk.
     func lostPattern(of item: OpenItem) -> String? {
-        guard item.diffraction.work != nil else { return nil }
+        guard item.patternWork != nil else { return nil }
         work.flush(.image(item.id))
         return work.isKeeping(.image(item.id)) && work.isOnDisk(.image(item.id)) ? nil
-            : "Its rings, spots, centre and scale could not be kept and are lost."
+            : "The work on this pattern could not be kept and is lost."
     }
+}
+
+private extension ImageWork {
+    /// Whether any of it was done in the Diffraction room.
+    var isOnPattern: Bool { diffraction != nil || holder != nil || powder != nil }
 }
 
 private extension OpenItem {
     var patternWork: ImageWork? {
-        guard var kept = work, kept.diffraction != nil else { return nil }
+        guard var kept = work, kept.isOnPattern else { return nil }
         kept.fft = nil
         kept.particles = nil
         return kept

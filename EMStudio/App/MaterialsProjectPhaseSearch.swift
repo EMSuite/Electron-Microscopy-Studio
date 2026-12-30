@@ -151,7 +151,11 @@ final class MaterialsProjectPhaseSearch {
         switch error {
         case let failure as MaterialsProjectClient.Failure:
             switch failure {
+            #if os(macOS)
             case .offline: return "this Mac is offline"
+            #else
+            case .offline: return "this iPad is offline"
+            #endif
             case .timedOut: return "the Materials Project did not answer in time"
             case .keyRefused: return "the Materials Project refused the request"
             case .busy: return "the Materials Project is busy; search again in a minute"
