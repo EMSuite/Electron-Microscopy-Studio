@@ -83,7 +83,12 @@ final class PadSimulationPage: Identifiable {
         isStopping = false
         let document = document
         Task { [weak self] in
-            await document.simulate { self?.refresh() }
+            await document.simulate {
+                self?.refresh()
+                self?.room?.keepAwake()
+            }
+            // Not in the guard below: the page may be closed.
+            defer { self?.room?.keepAwake() }
             // The next run may have begun meanwhile.
             guard let self, self.runNumber == number else { return }
             self.isStopping = false

@@ -6,8 +6,12 @@
 
 import CoreGraphics
 import DiffractoCore
+import ImageIO
+import FormatoCore
 import ImagoCore
+import TEMBase
 import TEMCore
+import TEMImages
 import TEMSession
 import XCTest
 
@@ -104,5 +108,55 @@ nonisolated final class STEMRoomTests: XCTestCase {
         XCTAssertEqual(shades[3], 0)
         XCTAssertEqual(STEMDial.shades(angles: [10, 20], intensities: [0, 0]), [0, 0])
         XCTAssertEqual(STEMDial.shades(angles: [10, 20], intensities: [1, 1])[1], 1 - log10(2) / 3, accuracy: 1e-9, "a flat pattern is no contrast")
+    }
+}
+
+// MARK: The iPad's picture and the Mac's
+
+nonisolated final class STEMPadExportTests: XCTestCase {
+
+    /// The STEM picture the iPad exported (`$EMS_PAD_STEM`: the Silicon example as it opens, HAADF, scale bar and file name on)
+    /// against the same state computed and exported by this Mac build: every pixel beside the scale bar the same, but for the last step of
+    /// rounding between the two graphics chips.
+    @MainActor func testThePictureTheIPadExportedIsTheMacsOwn() async throws {
+        guard let path = ProcessInfo.processInfo.environment["EMS_PAD_STEM"] else { throw XCTSkip("Set EMS_PAD_STEM to the iPad's PNG.") }
+        let items = OpenItems(frameReader: ImageFileReading.readFrame(_:_:), reader: ImageFileReading.read(_:))
+        let url = DemoDocuments.simulationURL(1)
+        _ = items.open(urls: [DemoDocuments.stemURL(of: url), url])
+        await items.settled()
+        let picture = try XCTUnwrap(items.items.first { $0.url == DemoDocuments.stemURL(of: url) })
+        let item = try XCTUnwrap(items.items.first { $0.url == url })
+        item.diffraction.setCrystal(.phase(PhaseCrystal(id: "example.silicon", name: "Silicon", structure: CrystalPresets.silicon)))
+        item.lens.setVoltage(kV: 200)
+        item.multislice.changeOptics { $0.csMM = 0 }
+        item.multislice.setThermal(HRTEMThermal(sigmas: [14: 0.078]))
+        item.stem.changeSettings { $0.semiangleMrad = 20 }
+        let document = item.stemDocument
+        await document.simulate {}
+        let image = try XCTUnwrap(document.picture(name: "Silicon STEM"))
+        let canvas = ImageFileReading.canvas(for: image)
+        items.showComputed(picture, OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(), url: picture.url,
+                                                thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide), bookmark: nil))
+        let snapshot = try XCTUnwrap(ExportSnapshot.imageSnapshot(of: picture))
+        let mine = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).png")
+        _ = try await snapshot.write(to: mine, options: ExportSnapshot.options(scaleBar: true, marks: false, offersMarks: false),
+                                     leaveOutFileNames: false)
+        let ipad = try Self.bytes(URL(fileURLWithPath: path)), mac = try Self.bytes(mine)
+        XCTAssertEqual(ipad.size, mac.size)
+        // The scale bar's box, bottom left: iPadOS and macOS draw its letters' edges their own way.
+        let width = ipad.size[0], height = ipad.size[1], rowBytes = ipad.size[2]
+        let differences = zip(ipad.values, mac.values).enumerated().compactMap { index, pair -> Int? in
+            let row = index / rowBytes, column = index % rowBytes / (rowBytes / width)
+            return row >= height * 7 / 10 && column <= width * 2 / 5 + 2 ? nil : abs(Int(pair.0) - Int(pair.1))
+        }
+        print("STEM pictures: \(differences.count) bytes beside the scale bar, \(differences.filter { $0 > 0 }.count) differ, largest \(differences.max() ?? 0)")
+        XCTAssertLessThanOrEqual(differences.max() ?? 255, 1)
+    }
+
+    private static func bytes(_ url: URL) throws -> (size: [Int], values: [UInt8]) {
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let data = try XCTUnwrap(image.dataProvider?.data) as Data
+        return ([image.width, image.height, image.bytesPerRow], [UInt8](data))
     }
 }

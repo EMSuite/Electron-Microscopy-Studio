@@ -36,11 +36,11 @@ private struct PadDetectorRows: View {
         }, selection: Binding(get: { stem.detector }, set: { new in if let new { page.setScan(.changeDetector) { $0.setDetector(new) } } }))
             .accessibilityIdentifier("pad.stem.detector")
         InspectorRow("Inner") {
-            PadNumber(title: "Inner angle", value: band.inner, digits: 0, unit: "mrad") { page.setBand(STEMBand(inner: $0, outer: band.outer)) }
+            PadNumber(title: "Inner angle", value: band.inner, digits: 0, unit: "mrad") { page.setBand(STEMBand(inner: $0, outer: page.stem.band.outer)) }
                 .accessibilityIdentifier("pad.stem.inner")
         }
         InspectorRow("Outer") {
-            PadNumber(title: "Outer angle", value: band.outer, digits: 0, unit: "mrad") { page.setBand(STEMBand(inner: band.inner, outer: $0)) }
+            PadNumber(title: "Outer angle", value: band.outer, digits: 0, unit: "mrad") { page.setBand(STEMBand(inner: page.stem.band.inner, outer: $0)) }
                 .accessibilityIdentifier("pad.stem.outer")
         }
         InspectorNote("The ring can move after a run: the image follows without a new one.")
@@ -84,7 +84,7 @@ private struct PadBeamRows: View {
             .accessibilityIdentifier("pad.stem.voltage")
         }
         InspectorRow("Convergence angle") {
-            PadNumber(title: "Convergence angle", value: page.stem.settings.semiangleMrad, digits: 1, unit: "mrad") { new in
+            PadNumber(title: "Convergence angle", value: page.stem.settings.semiangleMrad, digits: 2, unit: "mrad") { new in
                 if page.takes(new, in: STEMSettings.semiangleRangeMrad, "mrad") {
                     page.setScan(.changeSemiangle) { $0.changeSettings { $0.semiangleMrad = new } }
                 }

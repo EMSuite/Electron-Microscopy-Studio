@@ -4,7 +4,6 @@
 //        ready example the library opens, and what a run asks of iPadOS.
 //
 
-import Combine
 import DiffractoCore
 import Foundation
 import Observation
@@ -31,9 +30,31 @@ final class PadSimulations: PadRoom {
             guard let self, let page = pages[item.id] else { return }
             items.select(item.id)
             comeForward()
+            page.goOn()
             page.settle()
         }
+        observeSystem()
     }
+
+    // MARK: What iPadOS asks of an app that computes for minutes
+
+    // These are the room's, not a view's: a run goes on while the window shows a file of another room.
+
+    private func observeSystem() {
+        // The GPU is not for an app out of sight. The run keeps what it has, and Continue goes on.
+        observe(UIApplication.didEnterBackgroundNotification) { $0.stopRuns() }
+        observe(UIApplication.didReceiveMemoryWarningNotification) { $0.freeMemory() }
+    }
+
+    private func observe(_ name: Notification.Name, _ body: @escaping @MainActor (PadSimulations) -> Void) {
+        // The room lives as long as the app, so nothing takes these back.
+        _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { body(self) } }
+        }
+    }
+
+    /// Nobody touches the iPad during a run: it would lock, and the run would stop.
+    func keepAwake() { UIApplication.shared.isIdleTimerDisabled = isRunning }
 
     // MARK: The room the window sees
 
@@ -99,6 +120,7 @@ final class PadSimulations: PadRoom {
         items.close(page.picture.id)
         items.close(page.item.id)
         if let next = pages.keys.first { items.select(next) }
+        keepAwake()
         undo.refresh()
     }
 
@@ -117,23 +139,7 @@ private struct PadSimulationScreen: View {
 
     var body: some View {
         if let page = room.page {
-            PadSimulationRoom(simulations: room, page: page, frame: window.frame, export: window.export)
-                .id(page.id)
-                .modifier(PadSimulationUpkeep(simulations: room))
+            PadSimulationRoom(simulations: room, page: page, frame: window.frame, export: window.export).id(page.id)
         }
-    }
-}
-
-/// What iPadOS asks of an app that computes for minutes.
-private struct PadSimulationUpkeep: ViewModifier {
-    let simulations: PadSimulations
-
-    func body(content: Content) -> some View {
-        content
-            // Nobody touches the iPad during a run: it would lock, and the run would stop.
-            .onChange(of: simulations.isRunning, initial: true) { UIApplication.shared.isIdleTimerDisabled = simulations.isRunning }
-            // The GPU is not for an app out of sight. The run keeps what it has, and Continue goes on.
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in simulations.stopRuns() }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in simulations.freeMemory() }
     }
 }
