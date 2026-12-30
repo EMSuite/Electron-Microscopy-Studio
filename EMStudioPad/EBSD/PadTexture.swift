@@ -67,11 +67,10 @@ final class PadTexture {
     @concurrent private nonisolated static func make(_ map: CrystalMap, phaseID: Int, sampleX: SampleXOnMap) async throws -> [OrientationFigure] {
         guard let phase = map.phases[id: phaseID], let group = phase.pointGroup else { return [] }
         let orientations = try map.points(ofPhases: [phase.name]).orientations(), lattice = phase.crystalLattice
-        let onMap = PadTextureFrame.turned(orientations, sampleX: sampleX), names = PadTextureFrame.names(sampleX)
         var figures: [OrientationFigure] = []
         for family in MapTexture.families(for: group) {
             try Task.checkCancellation()
-            figures.append(try .pole(onMap, family: family.indices.map { Int($0) }, lattice: lattice, right: names.right, up: names.up))
+            figures.append(try .pole(orientations, family: family.indices.map { Int($0) }, lattice: lattice, axes: SampleAxes(sampleX)))
         }
         try Task.checkCancellation()
         figures.append(try .inversePole(orientations, direction: SIMD3(0, 0, 1), name: "Z", lattice: lattice))
@@ -79,33 +78,15 @@ final class PadTexture {
     }
 }
 
-/// The sample's axes on the map. The figures draw their first axis to the right and their second up, so the orientations are given from the axes
-/// that point there.
-nonisolated enum PadTextureFrame {
-    /// The quarter turns about Z from the sample's X to the direction that points right on the map.
-    private static func quarters(_ sampleX: SampleXOnMap) -> Int {
-        switch sampleX {
-        case .right: 0
-        case .down: 1
-        case .left: 2
-        case .up: 3
+extension SampleAxes {
+    /// The sample's axes as the map has them, so that right and up in a pole figure are right and up on the map.
+    nonisolated init(_ sampleX: SampleXOnMap) {
+        let side: Side = switch sampleX {
+        case .right: .right
+        case .up: .up
+        case .left: .left
+        case .down: .down
         }
-    }
-
-    static func names(_ sampleX: SampleXOnMap) -> (right: String, up: String) {
-        switch sampleX {
-        case .right: ("X", "Y")
-        case .down: ("Y", "\u{2212}X")
-        case .left: ("\u{2212}X", "\u{2212}Y")
-        case .up: ("\u{2212}Y", "X")
-        }
-    }
-
-    static func turned(_ orientations: Orientations, sampleX: SampleXOnMap) -> Orientations {
-        let quarters = quarters(sampleX)
-        guard quarters > 0 else { return orientations }
-        let half = Double(quarters) * .pi / 4, turn = SIMD4(cos(half), 0, 0, sin(half))
-        // A direction on the map is turned into the sample first, then into the crystal.
-        return Orientations(quaternions: orientations.quaternions.map { Rotation.product($0, turn) }, symmetry: orientations.symmetry)
+        self.init(x: side)
     }
 }

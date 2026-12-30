@@ -56,22 +56,23 @@ nonisolated final class PadMapsTests: XCTestCase {
         })
     }
 
-    /// Red under: the turn taken the other way round, or on the crystal's side.
-    @MainActor func testAPoleFigureLiesAsTheMap() {
-        let orientations = Orientations.fromEuler([SIMD3(0.4, 0.9, 1.3), SIMD3(2.1, 0.3, 5.0)], symmetry: PointGroup.c1)
-        let poles = [SIMD3(0.0, 0, 1), SIMD3(0.6, 0, 0.8)], inSample = PoleFigures.sampleDirections(orientations, poles: poles)
+    /// Red under: the turn taken the other way round, or left out.
+    @MainActor func testAPoleFigureLiesAsTheMap() throws {
+        let cubic = try XCTUnwrap(PointGroup.named("m-3m")), lattice = CrystalLattice(a: 4, b: 4, c: 4, alpha: 90, beta: 90, gamma: 90)
+        let orientations = Orientations.fromEuler([SIMD3(0.4, 0.9, 1.3), SIMD3(2.1, 0.3, 5.0)], symmetry: cubic)
+        // Without axes X points right and Y up.
+        let inSample = try OrientationFigure.pole(orientations, family: [1, 1, 1], lattice: lattice, content: .points).points
+        XCTAssertEqual(inSample.count, 8)
         for sampleX in SampleXOnMap.allCases {
-            let onMap = PoleFigures.sampleDirections(PadTextureFrame.turned(orientations, sampleX: sampleX), poles: poles)
-            for (found, direction) in zip(onMap, inSample) {
+            let axes = SampleAxes(sampleX)
+            let onMap = try OrientationFigure.pole(orientations, family: [1, 1, 1], lattice: lattice, content: .points, axes: axes).points
+            XCTAssertEqual(onMap.count, inSample.count)
+            for (found, place) in zip(onMap, inSample) {
                 // The picture counts down, the figure up.
-                let picture = sampleX.onPicture(direction)
+                let picture = sampleX.onPicture(SIMD3(place.x, place.y, 0))
                 XCTAssertEqual(found.x, picture.x, accuracy: 1e-9, "\(sampleX)")
                 XCTAssertEqual(found.y, -picture.y, accuracy: 1e-9, "\(sampleX)")
-                XCTAssertEqual(found.z, picture.z, accuracy: 1e-9, "\(sampleX)")
             }
-            let axes = ["X": SIMD3(1.0, 0, 0), "\u{2212}X": SIMD3(-1, 0, 0), "Y": SIMD3(0, 1, 0), "\u{2212}Y": SIMD3(0, -1, 0)], names = PadTextureFrame.names(sampleX)
-            XCTAssertEqual(axes[names.right].map(sampleX.onPicture)?.x, 1, "\(sampleX)")
-            XCTAssertEqual(axes[names.up].map(sampleX.onPicture)?.y, -1, "\(sampleX)")
         }
     }
 
