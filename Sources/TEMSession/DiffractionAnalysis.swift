@@ -356,7 +356,7 @@ package final class DiffractionAnalysis {
             return
         }
         let held = centre, isTheRoomsOwn = held.map { DiffractionSavedWork.Centre($0).isTheRoomsOwn } ?? true
-        let chosenKMax = kMax == openingKMax ? nil : kMax
+        let chosenKMax = kMax == openingKMax ? nil : kMax, indexHolds = !indexIsStale
         bind(image)
         if let chosenKMax { setKMax(chosenKMax) }
         guard let held, !isTheRoomsOwn || !rings.isEmpty || !spots.isEmpty else { return }
@@ -368,6 +368,9 @@ package final class DiffractionAnalysis {
         ringCentres = ringCentres.mapValues(moved)
         rings = rings.map { $0.shifted(byRows: rows) }
         spots = spots.map { $0.shifted(byRows: rows) }
+        // Index's answer was measured about the same pixels: it holds as it did before.
+        indexCentre = indexCentre.map(moved)
+        if indexHolds, indexOutcome != nil { indexScaleKey = scaleKey }
     }
 
     /// Everything of `work` but Index's answer.

@@ -133,6 +133,12 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(a.indexLine).hasSuffix(" · the centre changed since: Index again"))
         a.setCentre(row: ranAt.row, column: ranAt.column)
         XCTAssertFalse(a.indexCentreMoved, "the centre Index ran about again")
+        // The databar switched at the top moves the picture's rows, not what was measured. Red before: the answer read as out of date.
+        for rows in [30, -30] {
+            a.pictureChanged(to: image, shiftedBy: rows)
+            XCTAssertEqual(try XCTUnwrap(a.centre).row, ranAt.row + (rows > 0 ? 30 : 0), accuracy: 1e-9)
+            XCTAssertFalse(a.indexCentreMoved || a.indexIsStale || a.indexSpotsChanged)
+        }
 
         // Typing a zone axis takes the drawn spots off Index's orientation.
         a.setZoneAxis(SIMD3(0, 0, 1))

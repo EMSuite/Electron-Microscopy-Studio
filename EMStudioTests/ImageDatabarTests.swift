@@ -194,7 +194,8 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         XCTAssertEqual(moved.id, ring.id)
         XCTAssertEqual(moved.fit?.fit?.centerQX, 100)
         XCTAssertEqual(moved.fit?.fit?.centerQY, 50)
-        XCTAssertEqual(moved.ellipse, ring.ellipse)
+        let before = try XCTUnwrap(ring.ellipse), after = try XCTUnwrap(moved.ellipse)
+        XCTAssertEqual(after, RingEllipse(x: before.x, y: before.y + 30, a: before.a, b: before.b, theta: before.theta))
         XCTAssertTrue(moved.isCalibrating)
         XCTAssertEqual(ring.shifted(byRows: 0), ring)
     }
