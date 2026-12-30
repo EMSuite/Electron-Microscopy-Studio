@@ -195,6 +195,31 @@ package enum ExportSnapshot {
                                     fingerprint: identity.pixelSHA256, kind: "image")
     }
 
+    // MARK: Tables
+
+    /// `text` (a CSV of the selected file's image) with its methods record inside (#817), the record made from the file's source by
+    /// `record`; the text as it was when the image is not the selected file's or the file was read from nothing (a demo in memory).
+    package static func embeddingMethods(in text: String, of image: CalibratedImage, openItems: OpenItems, software: String = softwareName(),
+                                         record: (MethodsRecord.Software, MethodsRecord.Source) -> MethodsRecord) -> String {
+        guard let item = openItems.selected, item.session.image?.fileName == image.fileName,
+              let source = imageSource(of: item, image: image, software: software) else {
+            return text
+        }
+        return (try? ExportMethods.embedding(withMadeSteps(record(methodsApp(), source), of: item), inText: text)) ?? text
+    }
+
+    /// The Particles section's CSV with its methods record inside (#817).
+    package static func particlesCSV(_ report: ParticleReport, image: CalibratedImage, openItems: OpenItems) -> String {
+        let text = ParticleFormat.csv(report, scale: ParticleCompute.scale(of: image), fileName: image.fileName)
+        return embeddingMethods(in: text, of: image, openItems: openItems) {
+            ExportMethods.particleRecord(app: $0, source: $1, settings: report.settings, thresholdValue: report.thresholdValue,
+                                         summary: report.summary, databarRows: report.databarRows)
+        }
+    }
+
+    /// The name Particles CSV offers: "<image name> particles".
+    package nonisolated static func particlesName(fileName: String) -> String { (fileName as NSString).deletingPathExtension + " particles" }
+
     // MARK: Names
 
     /// The file's name without its extension ("scan" for "scan.dm4", "scan.v2" for "scan.v2.dm4"); "image" for a name

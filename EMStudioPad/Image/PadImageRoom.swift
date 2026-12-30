@@ -30,6 +30,10 @@ struct PadImageRoom: View {
                 .onChange(of: room.scaleEntry == nil) { _, isClosed in
                     if !isClosed { settings.scrollTo(PadImageSettings.scaleEntryID, anchor: .top) }
                 }
+                // A particle touched on the picture is in sight in the table; one touched there is already.
+                .onChange(of: particles?.analysis.selectedLabel) { _, label in
+                    if let label = label ?? nil { settings.scrollTo(PadParticlesTable.RowID(label: label)) }
+                }
         }
     }
 
@@ -37,24 +41,13 @@ struct PadImageRoom: View {
         let page = room.page
         PadFrame(state: frame, document: document, steps: steps, step: $room.step, stage: stage, sentence: sentence, verb: verb,
                  undo: PadUndo(room.undo)) { context in
-            if let fft { PadFFTPicture(page: fft, context: context).id(fft.item.id) } else if let page { PadImagePicture(page: page, context: context).id(page.id) }
+            picture(context)
         } results: {
-            if let fft { PadFFTSpots(page: fft) } else if let page { PadMeasurements(page: page) }
+            results
         } settings: {
-            if let fft { PadFFTSettings(page: fft) } else { PadImageSettings(room: room, isTypingLength: $isTypingLength) }
+            settings
         } export: {
-            if let fft {
-                PadFFTExportMenu(page: fft, items: room.items, export: export)
-            } else if let page {
-                Button("Picture\u{2026}", systemImage: "photo") { pictureExport.choose(for: page.item, export: export) }
-                    .accessibilityIdentifier("pad.image.export.picture")
-                Button("Profile (CSV)\u{2026}", systemImage: "chart.xyaxis.line") { export.profile(of: page.item) }
-                    .accessibilityIdentifier("pad.image.export.profile")
-                    .disabled(ExportSnapshot.selectedProfile(in: page.measurements) == nil)
-                Button("All Measurements (CSV)\u{2026}", systemImage: "tablecells") { export.measurements(of: page.item) }
-                    .disabled(page.measurements.marks.isEmpty)
-                    .accessibilityIdentifier("pad.image.export.measurements")
-            }
+            exports
         }
         // The first profile of an image shows its values at once; after that the tray stays as the person leaves it.
         .onChange(of: page?.measurements.marks.count { $0.kind == .profile }) { old, new in
@@ -74,6 +67,7 @@ struct PadImageRoom: View {
         .onChange(of: fft?.tool) { forget() }
         .onChange(of: fft?.analysis.isFindingSpots) { forget() }
         .onChange(of: page?.item.frame) { forget() }
+        .onChange(of: particles?.occasion) { forget() }
     }
 
     private var framed: some View {
@@ -89,8 +83,48 @@ struct PadImageRoom: View {
         })
     }
 
+    // MARK: The step on screen
+
+    @ViewBuilder private func picture(_ context: PadPictureContext) -> some View {
+        if let fft {
+            PadFFTPicture(page: fft, context: context).id(fft.item.id)
+        } else if let particles {
+            PadParticlesPicture(page: particles, context: context).id(particles.item.id)
+        } else if let page = room.page {
+            PadImagePicture(page: page, context: context).id(page.id)
+        }
+    }
+
+    @ViewBuilder private var results: some View {
+        if let fft { PadFFTSpots(page: fft) } else if let particles { PadParticlesTable(page: particles) } else if let page = room.page { PadMeasurements(page: page) }
+    }
+
+    @ViewBuilder private var settings: some View {
+        if let fft { PadFFTSettings(page: fft) } else if let particles { PadParticlesSettings(page: particles) } else { PadImageSettings(room: room, isTypingLength: $isTypingLength) }
+    }
+
+    @ViewBuilder private var exports: some View {
+        if let fft {
+            PadFFTExportMenu(page: fft, items: room.items, export: export)
+        } else if let particles {
+            PadParticlesExportMenu(page: particles, items: room.items, export: export)
+        } else if let page = room.page {
+            Button("Picture\u{2026}", systemImage: "photo") { pictureExport.choose(for: page.item, export: export) }
+                .accessibilityIdentifier("pad.image.export.picture")
+            Button("Profile (CSV)\u{2026}", systemImage: "chart.xyaxis.line") { export.profile(of: page.item) }
+                .accessibilityIdentifier("pad.image.export.profile")
+                .disabled(ExportSnapshot.selectedProfile(in: page.measurements) == nil)
+            Button("All Measurements (CSV)\u{2026}", systemImage: "tablecells") { export.measurements(of: page.item) }
+                .disabled(page.measurements.marks.isEmpty)
+                .accessibilityIdentifier("pad.image.export.measurements")
+        }
+    }
+
     /// The image on screen in the FFT step; nil in the others.
     private var fft: PadFFTPage? { room.step == .fft ? room.page?.fft : nil }
+
+    /// The image on screen in the Particles step; nil in the others.
+    private var particles: PadParticlesPage? { room.step == .particles ? room.page?.particles : nil }
 
     private func forget() {
         room.failure = nil
@@ -106,16 +140,17 @@ struct PadImageRoom: View {
     }
 
     private var steps: [PadStep<PadImageStep>] {
-        PadImageStep.allCases.map { PadStep(id: $0, title: $0.rawValue, disabledReason: $0 == .particles ? "Not on iPad yet." : nil) }
+        PadImageStep.allCases.map { PadStep(id: $0, title: $0.rawValue) }
     }
 
-    /// The tools of both steps: the frame has one strip.
-    private enum Tool: Hashable { case image(PadImageTool), fft(PadFFTTool) }
+    /// The tools of all steps: the frame has one strip.
+    private enum Tool: Hashable { case image(PadImageTool), particles(PadParticlesTool), fft(PadFFTTool) }
 
     private var tool: Binding<Tool> {
-        Binding(get: { fft.map { .fft($0.tool) } ?? .image(room.tool) }, set: { new in
+        Binding(get: { fft.map { .fft($0.tool) } ?? particles.map { .particles($0.tool) } ?? .image(room.tool) }, set: { new in
             switch new {
             case .image(let tool): room.tool = tool
+            case .particles(let tool): particles?.tool = tool
             case .fft(let tool): fft?.tool = tool
             }
         })
@@ -123,6 +158,9 @@ struct PadImageRoom: View {
 
     private var stage: PadStage<Tool> {
         if let fft { return PadStage(panes: fft.panes, tools: PadFFTTool.allCases.map { $0.pictureTool.with(id: .fft($0)) }, tool: tool, results: fft.results) }
+        if let particles {
+            return PadStage(panes: particles.panes, tools: PadParticlesTool.allCases.map { $0.pictureTool.with(id: .particles($0)) }, tool: tool, results: particles.results)
+        }
         var panes: [PadPane] = []
         if let page = room.page {
             let canvas = page.canvas
@@ -141,6 +179,7 @@ struct PadImageRoom: View {
             return PadSentence(.working(nil), room.openStage ?? "Opening\u{2026}")
         }
         if let fft { return fft.sentence }
+        if let particles { return particles.sentence }
         // While a finger draws or reads, its value comes first.
         if !page.canvas.touch.isActive, let said = page.refusal ?? page.measurements.notes.first(where: \.isAboutAnUndo)?.sentence {
             return .check(said)
@@ -173,6 +212,7 @@ struct PadImageRoom: View {
 
     private var verb: PadVerb? {
         if let fft { return fft.verb }
+        if let particles { return particles.verb }
         guard room.scaleEntry != nil else { return nil }
         return PadVerb("Set Scale", disabledReason: room.typedScale == nil ? "It needs a line and its length." : nil) {
             // As Return and Cancel do: with its field gone first, the keyboard's room stays free and the new scale is behind it.

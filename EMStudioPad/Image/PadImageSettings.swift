@@ -45,7 +45,7 @@ struct PadImageSettings: View {
     }
 }
 
-/// Closes the image, and asks first when marks, a scale or the work in FFT would be lost.
+/// Closes the image, and asks first when marks, a scale or the work in Particles or FFT would be lost.
 struct PadCloseButton: View {
     let room: PadImages
     let item: OpenItem
@@ -74,19 +74,27 @@ struct PadCloseButton: View {
         return losses.isEmpty ? nil : losses.joined(separator: " ")
     }
 
-    /// What goes with the image; nil when nothing does. Marks and a scale are kept in the app, unless that failed; the work in FFT is not kept yet.
+    /// What goes with the image; nil when nothing does. Marks and a scale are kept in the app, unless that failed; the work in the other steps
+    /// is not kept yet.
     private var lostOfImage: String? {
-        switch (item.hasWork && room.work.losesMarks(of: item), item.fft.work != nil) {
-        case (true, true): "Its marks and the scale set by hand could not be kept and are lost, and so is the work in FFT, which is not saved yet."
-        case (true, false): "Its marks and the scale set by hand could not be kept and are lost."
-        case (false, true): "The work in FFT is not saved yet and is lost."
-        case (false, false): nil
+        let steps = item.unkeptSteps
+        return switch (item.hasWork && room.work.losesMarks(of: item), steps) {
+        case (true, let steps?): "Its marks and the scale set by hand could not be kept and are lost, and so is the work in \(steps), which is not saved yet."
+        case (true, nil): "Its marks and the scale set by hand could not be kept and are lost."
+        case (false, let steps?): "The work in \(steps) is not saved yet and is lost."
+        case (false, nil): nil
         }
     }
 }
 
 private extension OpenItem {
     var hasWork: Bool { !measurements.marks.isEmpty || measurements.handScale != nil }
+
+    /// The steps with work that goes with the image; nil without any.
+    var unkeptSteps: String? {
+        let steps = [particles.report != nil || particles.settings != ParticleSettings() ? "Particles" : nil, fft.work != nil ? "FFT" : nil].compactMap(\.self)
+        return steps.isEmpty ? nil : steps.joined(separator: " and ")
+    }
 }
 
 /// A profile's width. Its length stands in the bottom line and Delete beside the line itself.
@@ -309,7 +317,7 @@ private struct PadFileSection: View {
         } else if page.item.hasWork, page.measurements.isDirty {
             InspectorNote("Marks and a scale set by hand are kept in the app and come back when the image opens again.")
         }
-        if page.item.fft.work != nil { InspectorNote("The work in FFT stays until the image or the app closes. It is not saved on iPad yet.") }
+        if let steps = page.item.unkeptSteps { InspectorNote("The work in \(steps) stays until the image or the app closes. It is not saved on iPad yet.") }
         if let left = page.item.keptMarksLeft { InspectorNote(left.sentence) }
         if page.item.canGoBack, !page.measurements.notes.contains(.sessionFileDiffers) {
             InspectorNote("The marks were changed. The session file beside the image still has its own.")

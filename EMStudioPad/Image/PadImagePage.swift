@@ -48,6 +48,10 @@ final class PadImagePage: Identifiable {
     /// The same image in the FFT step.
     @ObservationIgnored private(set) lazy var fft = PadFFTPage(item: item, window: { [weak self] in self?.undoManager }, comeBack: { [weak self] in self?.comeBack(to: .fft) })
 
+    /// The same image in the Particles step, at the place looked at here.
+    @ObservationIgnored private(set) lazy var particles = PadParticlesPage(
+        item: item, zoom: zoom, window: { [weak self] in self?.undoManager }, comeBack: { [weak self] in self?.comeBack(to: .particles) })
+
     init(item: OpenItem, room: PadImages) {
         self.item = item
         self.room = room
@@ -185,7 +189,7 @@ final class PadImagePage: Identifiable {
         refresh()
     }
 
-    /// Takes the steps of the image and its marks off the window's list; those of the FFT stay.
+    /// Takes the steps of the image and its marks off the window's list; those of the FFT and of the particles stay.
     func forgetSteps() {
         widths.forget()
         undoManager?.removeAllActions(withTarget: measurements)

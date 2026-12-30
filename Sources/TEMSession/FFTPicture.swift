@@ -72,9 +72,6 @@ package nonisolated struct FFTBoxGesture: Equatable, Sendable {
         }
     }
 
-    /// The box of a region: the edges of the pixels that are transformed, top left and bottom right.
-    package static func box(of region: PixelCrop) -> [CGPoint] { [point(of: .topLeft, in: region), point(of: .bottomRight, in: region)] }
-
     private static func point(of corner: FFTRegion.Corner, in region: PixelCrop) -> CGPoint {
         PictureCorner.canvasPoint(ImagePoint(FFTRegion.point(of: corner, in: region)))
     }

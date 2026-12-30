@@ -146,6 +146,7 @@ final class PadImages {
         scaleEntry = nil
         pages.removeValue(forKey: item.id)?.forgetSteps()
         item.fft.steps.forget()
+        item.particles.steps.forget()
         forgetPattern(item)
         undo.refresh()
         items.close(item.id)

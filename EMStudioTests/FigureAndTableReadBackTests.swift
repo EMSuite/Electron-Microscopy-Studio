@@ -231,7 +231,7 @@ nonisolated final class FigureAndTableReadBackTests: XCTestCase {
 
         XCTAssertNil(RoomExportList.blocker(.particles, in: state))
         RoomExportList.run(.particles, appState: state)
-        let table = try WrittenFile.table(folder.appendingPathComponent(ParticleExport.baseName(of: image.fileName) + ".csv"))
+        let table = try WrittenFile.table(folder.appendingPathComponent(ExportSnapshot.particlesName(fileName: image.fileName) + ".csv"))
         XCTAssertEqual(table.columns.prefix(5), ["label", "counted", "touches_edge", "small", "area_px"])
         XCTAssertEqual(table.columns.suffix(3), ["length_nm", "width_nm", "area_nm2"], "the demo's axis is in nm")
         let cells = table.rows.map { $0.components(separatedBy: ",") }

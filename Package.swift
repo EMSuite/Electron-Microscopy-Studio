@@ -344,6 +344,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "OrientationMapsGridTests.swift",
             "OxfordBinaryReaderTests.swift",
             "ParityDocTests.swift",
+            "ParticlePictureTests.swift",
             "PatternCancellationTests.swift",
             "PatternErrorTextTests.swift",
             "PatternFilterStagesTests.swift",

@@ -158,36 +158,6 @@ private struct ParticleSeparationRows: View {
 
 // MARK: - The table
 
-nonisolated struct ParticleRow: Identifiable, Hashable, Sendable {
-    let id: Int32
-    let counted: Bool
-    let note: String
-    let area: Double
-    let length: Double
-    let width: Double
-    let angle: Double
-
-    init(_ o: ParticleObject, scale: ParticleScale) {
-        id = o.id; counted = o.isCounted
-        note = o.touchesEdge ? "edge" : ""
-        area = Double(o.moments.area) * scale.perPixel * scale.perPixel
-        length = o.moments.lengthPx * scale.perPixel
-        width = o.moments.widthPx * scale.perPixel
-        angle = o.moments.orientationDegrees
-    }
-
-    /// A row from its values as shown (lengths already in the scale's unit): what a test of the table's words builds without a report.
-    init(id: Int32, counted: Bool, note: String, area: Double, length: Double, width: Double, angle: Double) {
-        self.id = id
-        self.counted = counted
-        self.note = note
-        self.area = area
-        self.length = length
-        self.width = width
-        self.angle = angle
-    }
-}
-
 /// The summary and the object table under the image: the Objects tab of the bottom area (`ImageTablePane`, #864), their one place (#1348).
 struct ParticleTableSheet: View {
     let analysis: ParticleAnalysis
@@ -265,16 +235,7 @@ struct ParticleOverlay: View {
         .allowsHitTesting(false)
         .task(id: preview?.version) {
             guard let preview else { tint = nil; return }
-            let w = preview.width, h = preview.height, mask = preview.mask
-            let made: CGImage? = await offMainActor {
-                var rgba = [UInt8](repeating: 0, count: w * h * 4)
-                for (i, on) in mask.enumerated() where on { rgba[4 * i] = 255; rgba[4 * i + 1] = 60; rgba[4 * i + 2] = 60; rgba[4 * i + 3] = 110 }
-                guard let provider = CGDataProvider(data: Data(rgba) as CFData),
-                      let sRGB = CGColorSpace(name: CGColorSpace.sRGB) else { return nil as CGImage? }
-                return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: sRGB,
-                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil,
-                               shouldInterpolate: false, intent: .defaultIntent)
-            }
+            let made = await offMainActor { preview.tint }
             // A newer preview cancelled this tint while it ran: it lands nothing over the newer one.
             guard !Task.isCancelled else { return }
             tint = made
@@ -284,15 +245,7 @@ struct ParticleOverlay: View {
     /// Adds the ellipse of `m` to `p` as its own closed subpath in image coordinates (pixel centres at whole numbers): 64 points round
     /// the centroid, the long axis turned from +x toward +y. `MarkGeometry.imageToPane` places it on the pane.
     static func addEllipse(_ o: ParticleObject, to p: inout Path) {
-        let m = o.moments
-        let a = m.axisMajorLength / 2, b = m.axisMinorLength / 2
-        let t = m.orientationDegrees * .pi / 180
-        for k in 0...64 {
-            let s = Double(k) / 64 * 2 * .pi
-            let u = a * cos(s), v = b * sin(s)
-            let pt = CGPoint(x: o.centroidCol + u * cos(t) - v * sin(t), y: o.centroidRow + u * sin(t) + v * cos(t))
-            if k == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
-        }
+        p.addLines(o.outline)
         p.closeSubpath()
     }
 }

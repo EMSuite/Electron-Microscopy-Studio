@@ -10,6 +10,7 @@
 //  not `ExportFile`'s refusal.
 //
 
+import TEMSession
 import XCTest
 import DiffractoCore
 import TEMCore
@@ -27,7 +28,7 @@ nonisolated final class InspectorFileIOTests: XCTestCase {
         let dir = scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
         let text = "# unit: \u{00B5}m, \u{00C5}\r\nlabel,counted\n1,1\n"
-        let particles = try ExportDirectoryFile.write(text, named: ParticleExport.baseName(of: "Camera Ceta 1305.tif") + ".csv", into: dir.appendingPathComponent("a"))
+        let particles = try ExportDirectoryFile.write(text, named: ExportSnapshot.particlesName(fileName: "Camera Ceta 1305.tif") + ".csv", into: dir.appendingPathComponent("a"))
         XCTAssertEqual(particles.lastPathComponent, "Camera Ceta 1305 particles.csv")
         XCTAssertEqual(try Data(contentsOf: particles), Data(text.utf8))
         let readout = try ExportDirectoryFile.write(text, named: DiffractionReadoutExport.baseName(of: "Au rings.dm4") + ".csv", into: dir.appendingPathComponent("b"))
@@ -77,7 +78,7 @@ nonisolated final class InspectorFileIOTests: XCTestCase {
 
     /// The names the save panels offer are the written files' names without the extension.
     func testTheOfferedNamesAreTheWrittenOnes() {
-        XCTAssertEqual(ParticleExport.baseName(of: "Camera Ceta 1305.tif"), "Camera Ceta 1305 particles")
+        XCTAssertEqual(ExportSnapshot.particlesName(fileName: "Camera Ceta 1305.tif"), "Camera Ceta 1305 particles")
         XCTAssertEqual(DiffractionReadoutExport.baseName(of: "Au rings.dm4"), "Au rings diffraction")
         XCTAssertEqual(DiffractionReadoutExport.baseName(of: "no extension"), "no extension diffraction")
     }

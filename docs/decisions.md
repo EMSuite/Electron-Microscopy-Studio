@@ -1455,3 +1455,20 @@ axis. Only that edge's two windows have grips; the edges over the spectrum choos
 **Why.** Windows of neighbouring edges overlap, and on a spectrum of 1500 eV their ends stand closer than a finger is wide.
 
 **What would reverse it.** People who compare the windows of two edges while they move one.
+
+## 2026-12-30 — Particles on iPad is the Mac's pass with a touch for a row (#1525)
+
+**What.** The iPad's Image workspace has the Particles step: the outlines on the picture, the particles as a table below, the Mac's settings.
+The threshold, the split, the moments, the undo steps and the CSV are the Mac app's (`ParticleAnalysis`, `ParticleCompute`, `ExportSnapshot`).
+The outline, the tint, the table's rows and its words moved to `TEMSession`, and both apps draw from them. New is `ParticlePicture`: a box as
+the region, and a touch as a particle, the one whose pixel it is, else the nearest within 14 pt. The particle under the finger is read out
+before it lifts. The box on the canvas is one type for this step and FFT (`PadRegionBox`).
+
+**Picked.** The outlines are drawn, not marks of the canvas: an image has thousands, and a mark each would be a handle and a VoiceOver
+element each. The table speaks for them. The Region tool is there before the first run, where the design has no tools: labels burnt into a
+picture count as particles until a region leaves them out. The region's corners show only with that tool, or they would catch the touches
+meant for particles.
+
+**Not yet.** Adding a particle by hand, which the design draws: the Mac has none, and what it would do to the count and the CSV is open.
+
+**What would reverse it.** A need to edit single outlines. Then they are marks.

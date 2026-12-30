@@ -5,6 +5,7 @@
 //  made once per objects, filter and order, not on every selection.
 //
 
+import TEMSession
 import XCTest
 import ImagoCore
 import ShellMetal

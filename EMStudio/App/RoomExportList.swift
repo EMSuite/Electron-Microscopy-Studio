@@ -356,7 +356,7 @@ enum RoomExportList {
         switch export {
         case .particles:
             guard let report = item.particles.report else { return nil }
-            return csv(ExportSnapshot.particlesCSV(report, image: image, openItems: openItems), ParticleExport.baseName(of: image.fileName),
+            return csv(ExportSnapshot.particlesCSV(report, image: image, openItems: openItems), ExportSnapshot.particlesName(fileName: image.fileName),
                        "Each found object with its size, shape and note")
         case .drift:
             guard let drift = item.shownDrift else { return nil }

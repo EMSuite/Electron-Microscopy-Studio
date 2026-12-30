@@ -13,6 +13,7 @@
 
 import Foundation
 import TEMCore
+import TEMSession
 import DiffractoCore
 
 /// Rows of a table as tab-separated text for the pasteboard.
@@ -31,26 +32,8 @@ nonisolated enum TableCopyText {
     }
 }
 
-/// The object table (Image room, Particles): its column titles and a row's cells as the table shows them.
-nonisolated enum ParticleTableFormat {
-    /// The titles, with the unit the lengths are shown in ("nm", or "px" for an image that is not calibrated).
-    static func titles(unit: String) -> [String] {
-        ["#", "Length (\(unit))", "Width (\(unit))", "Angle (°)", "Area (\(unit)²)", "Note"]
-    }
-
-    /// The long axis' angle, one decimal.
-    static func angle(_ row: ParticleRow, locale: Locale = UnitDisplay.reader) -> String { Num.fixed(row.angle, 1, locale: locale) }
-
-    /// "counted", or why the object is not ("edge").
-    static func note(_ row: ParticleRow) -> String { row.note.isEmpty ? "counted" : row.note }
-
-    /// A row's cells in `titles` order: the object's number as it is (never grouped), then length, width and area to three
-    /// significant digits (`ParticleFormat.number`), the angle and the note.
-    static func cells(_ row: ParticleRow, locale: Locale = UnitDisplay.reader) -> [String] {
-        ["\(row.id)", ParticleFormat.number(row.length, locale: locale), ParticleFormat.number(row.width, locale: locale),
-         angle(row, locale: locale), ParticleFormat.number(row.area, locale: locale), note(row)]
-    }
-
+/// The object table's text for the pasteboard; its titles and cells are `ParticleTableFormat`'s in TEMSession.
+nonisolated extension ParticleTableFormat {
     /// ⌘C's text for `rows` (in the order given: the table's); "" for no rows.
     static func copyText(_ rows: [ParticleRow], unit: String, locale: Locale = UnitDisplay.reader) -> String {
         TableCopyText.text(titles: titles(unit: unit), rows: rows.map { cells($0, locale: locale) })
