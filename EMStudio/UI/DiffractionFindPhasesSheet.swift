@@ -43,17 +43,21 @@ struct DiffractionPhaseCandidate: Identifiable {
     /// With elements typed (`elementsText`, the sheet's field by default), only the phases made of them (#1151): Si, Au and Al are
     /// not ranked beside GaAs when Ga, As is typed. Text that holds no element leaves every phase in.
     @MainActor static func all(for item: OpenItem, appState: AppState, elementsText: String? = nil) -> [DiffractionPhaseCandidate] {
-        let mine = all(for: item, openItems: appState.openItems)
+        all(for: item, openItems: appState.openItems, search: appState.phaseSearch, elementsText: elementsText)
+    }
+
+    @MainActor static func all(for item: OpenItem, openItems: OpenItems, search: MaterialsProjectPhaseSearch, elementsText: String? = nil) -> [DiffractionPhaseCandidate] {
+        let mine = all(for: item, openItems: openItems)
         let names = Set(mine.map(\.id))
-        let elements = typedElements(elementsText ?? appState.phaseSearch.elementsText)
-        return (mine + appState.phaseSearch.candidates.filter { !names.contains($0.id) })
+        let elements = typedElements(elementsText ?? search.elementsText)
+        return (mine + search.candidates.filter { !names.contains($0.id) })
             .filter { PhaseFinding.isMade($0.crystal.structure, of: elements) }
     }
 
     /// How many of My Phases the typed elements leave out (the sheet and the door say so).
-    @MainActor static func leftOut(for item: OpenItem, appState: AppState, elementsText: String? = nil) -> Int {
-        let elements = typedElements(elementsText ?? appState.phaseSearch.elementsText)
-        return all(for: item, openItems: appState.openItems).filter { !PhaseFinding.isMade($0.crystal.structure, of: elements) }.count
+    @MainActor static func leftOut(for item: OpenItem, openItems: OpenItems, elementsText: String) -> Int {
+        let elements = typedElements(elementsText)
+        return all(for: item, openItems: openItems).filter { !PhaseFinding.isMade($0.crystal.structure, of: elements) }.count
     }
 
     /// The typed elements, checked; none when the text is empty or holds a word that is no element (the search says why).
@@ -63,8 +67,12 @@ struct DiffractionPhaseCandidate: Identifiable {
 
     /// "3 of My Phases are left out: they hold elements other than Ga, As."; nil when none is.
     @MainActor static func leftOutSentence(for item: OpenItem, appState: AppState, elementsText: String? = nil) -> String? {
-        let text = elementsText ?? appState.phaseSearch.elementsText
-        let count = leftOut(for: item, appState: appState, elementsText: text)
+        leftOutSentence(for: item, openItems: appState.openItems, search: appState.phaseSearch, elementsText: elementsText)
+    }
+
+    @MainActor static func leftOutSentence(for item: OpenItem, openItems: OpenItems, search: MaterialsProjectPhaseSearch, elementsText: String? = nil) -> String? {
+        let text = elementsText ?? search.elementsText
+        let count = leftOut(for: item, openItems: openItems, elementsText: text)
         guard count > 0 else { return nil }
         let list = typedElements(text).joined(separator: ", ")
         return "\(count) of My Phases \(count == 1 ? "is" : "are") left out: \(count == 1 ? "it holds" : "they hold") elements other than \(list)."

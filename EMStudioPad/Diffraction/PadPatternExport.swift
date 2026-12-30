@@ -73,6 +73,9 @@ struct PadPatternExportMenu: View {
         Button("Rings and Spots (CSV)\u{2026}", systemImage: "tablecells", action: { PendingEdits.run { writeTable() } })
             .disabled(page.rows.isEmpty || export.isWriting)
             .accessibilityIdentifier("pad.pattern.export.table")
+        Button("Indexed Spots (CSV)\u{2026}", systemImage: "tablecells", action: { PendingEdits.run { writeSpots() } })
+            .disabled(page.analysis.indexSpotRows.isEmpty || export.isWriting)
+            .accessibilityIdentifier("pad.pattern.export.spots")
     }
 
     private func chooseFigure() {
@@ -80,6 +83,15 @@ struct PadPatternExportMenu: View {
         if figure.choose(for: page.item) { return }
         let refusal = page.image.flatMap { ExportSnapshot.refusal(width: $0.width, height: $0.height) }
         export.failure = refusal.map(ErrorDetail.text) ?? "The pattern is not drawn yet."
+    }
+
+    private func writeSpots() {
+        guard let image = page.image else { return }
+        let text = ExportSnapshot.diffractionSpotsCSV(page.analysis, image: image, openItems: items)
+        export.write(DiffractionReadoutExport.spotsBaseName(of: image.fileName), "csv") { url in
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return nil
+        }
     }
 
     private func writeTable() {

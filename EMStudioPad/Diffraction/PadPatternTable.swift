@@ -36,7 +36,7 @@ struct PadPatternTable: View {
             } else {
                 VStack(spacing: 0) {
                     // Refused rings alone have no columns.
-                    columns([""] + (rows.contains { $0.radiusPx != nil } ? titles(hasScale: hasScale, expects: expects) : []))
+                    PadPatternColumns(words: [""] + (rows.contains { $0.radiusPx != nil } ? titles(hasScale: hasScale, expects: expects) : []))
                         .padding(.trailing, Self.deleteWidth)
                         .foregroundStyle(.padSecondary)
                         .accessibilityHidden(true)
@@ -48,7 +48,7 @@ struct PadPatternTable: View {
                                     .padding(.horizontal, 8)
                             } else {
                                 let cells = cells(row, hasScale: hasScale, expects: expects)
-                                columns([PadPatternFormat.name(row)] + cells.map(\.value))
+                                PadPatternColumns(words: [PadPatternFormat.name(row)] + cells.map(\.value))
                                     // The headings are hidden from VoiceOver: each value says its own.
                                     .accessibilityElement(children: .ignore)
                                     .accessibilityLabel(([PadPatternFormat.name(row)] + cells.filter { !$0.value.isEmpty }.map { "\($0.title) \($0.value)" })
@@ -89,16 +89,6 @@ struct PadPatternTable: View {
         .background(isSelected ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
     }
 
-    private func columns(_ words: [String]) -> some View {
-        HStack(spacing: 8) {
-            ForEach(words.indices, id: \.self) { index in
-                Text(words[index]).lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(maxWidth: .infinity, alignment: index == 0 ? .leading : .trailing)
-            }
-        }
-        .padding(.horizontal, 8)
-    }
-
     /// Spacing and q once there is a scale, the radius, and against the standard its nearest ring and the difference from it.
     private func cells(_ row: DiffractionReadoutRow, hasScale: Bool, expects: Bool) -> [(title: String, value: String)] {
         guard let radius = row.radiusPx else { return [] }
@@ -109,5 +99,20 @@ struct PadPatternTable: View {
 
     private func titles(hasScale: Bool, expects: Bool) -> [String] {
         (hasScale ? ["Spacing", "q"] : []) + ["Radius"] + (expects ? ["Listed", "Difference"] : [])
+    }
+}
+
+/// One line of the room's tables: columns of one width, the first to the left and the numbers to the right.
+struct PadPatternColumns: View {
+    let words: [String]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(words.indices, id: \.self) { index in
+                Text(words[index]).lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, alignment: index == 0 ? .leading : .trailing)
+            }
+        }
+        .padding(.horizontal, 8)
     }
 }

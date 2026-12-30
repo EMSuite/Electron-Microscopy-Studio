@@ -17,21 +17,19 @@ struct PadPatternRoom: View {
     @Bindable var page: PadPatternPage
     let frame: PadFrameState
     let export: PadExport
-    @State private var step = Step.calibrate
     @State private var figure = PadPatternFigure()
+    @State private var phases = PadPhaseSheets()
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
-
-    enum Step: String, CaseIterable { case calibrate = "Calibrate", index = "Index", thickness = "Thickness" }
 
     var body: some View {
         ScrollViewReader { settings in
-            PadFrame(state: frame, document: document, steps: steps, step: $step, stage: stage, sentence: sentence, verb: verb,
+            PadFrame(state: frame, document: document, steps: steps, step: $page.step, stage: stage, sentence: sentence, verb: verb(settings),
                      undo: PadUndo(room.undo)) { context in
                 PadPatternPicture(page: page, context: context).id(page.id)
             } results: {
-                PadPatternTable(page: page)
+                if page.step == .index { PadIndexTable(page: page) } else { PadPatternTable(page: page) }
             } settings: {
-                PadPatternSettings(room: room, page: page)
+                if page.step == .index { PadIndexSettings(room: room, page: page, phases: phases) } else { PadPatternSettings(room: room, page: page) }
             } export: {
                 PadPatternExportMenu(page: page, items: room.items, export: export, figure: figure)
             }
@@ -47,6 +45,10 @@ struct PadPatternRoom: View {
                 PadPatternFigureSheet(choices: choices, snapshot: snapshot, export: figure.want)
             }
         }
+        .sheet(isPresented: $phases.isChoosing) { phases.chooserIsGone(page) } content: { PadPhaseChooser(page: page, sheets: phases) }
+        .sheet(isPresented: $phases.isFinding) { PadFindPhases(page: page, openItems: room.items) }
+        .modifier(DiffractionAddPhaseSheet(item: page.item))
+        .task { await PhaseServices.loadLibrary() }
         .followsWindowUndo(room.undo)
         // The first ring or spot shows the table; after that the tray stays as the person leaves it.
         .onChange(of: page.rows.count) { old, new in
@@ -57,6 +59,11 @@ struct PadPatternRoom: View {
         .onChange(of: page.view.selection) { export.forget() }
         .onChange(of: page.tool) { forget() }
         .onChange(of: page.isCalibrating) { forget() }
+        .onChange(of: page.step) { forget() }
+        .onChange(of: page.analysis.isIndexing) { _, isIndexing in
+            forget()
+            if !isIndexing, page.step == .index, !page.analysis.indexSpotRows.isEmpty { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
+        }
         .onChange(of: page.item.frame) { forget() }
         .onChange(of: page.canvas.touch.isActive) { _, isActive in if isActive { forget() } }
         .onChange(of: isComingBack, initial: true) { _, isComingBack in if !isComingBack { page.noteFrames() } }
@@ -76,19 +83,22 @@ struct PadPatternRoom: View {
         return PadDocument(name: image.fileName, detail: "\(image.width) \u{00D7} \(image.height) px, \(scale)")
     }
 
-    private var steps: [PadStep<Step>] {
-        Step.allCases.map { PadStep(id: $0, title: $0.rawValue, disabledReason: $0 == .calibrate ? nil : "Not on iPad yet.") }
+    private var steps: [PadStep<PadPatternStep>] {
+        PadPatternStep.allCases.map { PadStep(id: $0, title: $0.rawValue, disabledReason: $0 == .thickness ? "Not on iPad yet." : nil) }
     }
 
     private var stage: PadStage<PadPatternTool> {
-        PadStage(panes: [PadPane(id: "pattern", name: "Pattern", size: page.size, zoom: page.canvas.zoom)],
-                 tools: PadPatternTool.allCases.map(\.pictureTool), tool: $page.tool, results: page.rows.isEmpty ? .none : .filling)
+        let isIndex = page.step == .index
+        return PadStage(panes: [PadPane(id: "pattern", name: "Pattern", size: page.size, zoom: page.canvas.zoom)],
+                        tools: isIndex ? [] : PadPatternTool.allCases.map(\.pictureTool), tool: $page.tool,
+                        results: (isIndex ? page.analysis.indexSpotRows.isEmpty : page.rows.isEmpty) ? .none : .filling)
     }
 
     private var sentence: PadSentence {
         if export.failure == nil, let failure = room.failure { return PadSentence(.check, failure.title, detail: failure.reason) }
         if let said = export.sentence { return said }
         if isComingBack { return PadSentence(.working(nil), "Bringing the rings and spots back\u{2026}") }
+        if page.step == .index { return page.analysis.isFindingCentre ? PadSentence(.working(nil), "Looking for the beam\u{2026}") : page.indexSentence }
         if page.analysis.isFitting { return PadSentence(.working(nil), "Fitting the ring\u{2026}") }
         if page.analysis.isFindingCentre { return PadSentence(.working(nil), "Looking for the beam\u{2026}") }
         let isTouched = page.canvas.touch.isActive
@@ -127,7 +137,27 @@ struct PadPatternRoom: View {
         return PadSentence(.result, "\(name): d = \(PadPatternFormat.spacing(d))", detail: detail)
     }
 
-    private var verb: PadVerb? {
+    private func verb(_ settings: ScrollViewProxy) -> PadVerb? {
+        page.step == .index ? isComingBack ? nil : indexVerb(settings) : calibrateVerb
+    }
+
+    private func indexVerb(_ settings: ScrollViewProxy) -> PadVerb? {
+        if page.analysis.isIndexing { return PadVerb("Stop", isQuiet: true) { page.analysis.stop() } }
+        switch page.indexNeed {
+        case .centre, .scale: return PadVerb("Calibrate") { page.step = .calibrate }
+        case .voltage:
+            return PadVerb("Set Voltage") {
+                withAnimation(reducesMotion ? nil : .smooth) { frame.show(.settings) }
+                settings.scrollTo(PadIndexSettings.voltageID, anchor: .top)
+            }
+        case .phase, .crystal: return PadVerb("Choose Phase") { phases.isChoosing = true }
+        case nil: break
+        }
+        guard page.analysis.indexOutcome == nil || page.indexIsOutdated else { return nil }
+        return PadVerb("Index") { PendingEdits.run { page.index() } }
+    }
+
+    private var calibrateVerb: PadVerb? {
         guard page.tool == .adjust, !page.analysis.isFitting, !isComingBack else { return nil }
         if page.isCalibrating {
             return PadVerb("Calibrate", disabledReason: page.analysis.standardFamilies().isEmpty ? "The standard lists no ring." : nil) { PendingEdits.run { page.fit() } }

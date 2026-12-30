@@ -495,7 +495,7 @@ private struct DiffractionIndexSection: View {
 /// The zone axis and its in-plane turn the simulated spots are drawn at: the Index section's first rows, and a Simulation document's
 /// Orientation section (#907). The zone axis commits on Return or when the field loses focus; a text that is not a zone axis is named
 /// and the last one stays.
-private struct DiffractionOrientationRows: View {
+struct DiffractionOrientationRows: View {
     let analysis: DiffractionAnalysis
     @Environment(\.undoManager) private var undoManager
     @State private var draft: String?
