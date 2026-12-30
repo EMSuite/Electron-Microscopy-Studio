@@ -267,7 +267,9 @@ nonisolated final class ExportMethodsSEMTests: XCTestCase {
         XCTAssertFalse(said.contains { $0.name == "fit range" })
         XCTAssertEqual(said.filter { $0.name == "fit up to" }, [MethodsRecord.Quantity(name: "fit up to", value: .number(12), units: "keV")])
         // The kit's default since SpectroKit#176. Red before (#1487): the text printed the code name "flexible".
+        // An order typed for the polynomial stays in the method when Smooth is picked; no such order is fitted.
         let smooth = json.replacingOccurrences(of: "empiricalWithAlEdge", with: "flexible")
+            .replacingOccurrences(of: #""sigmaK":0.05"#, with: #""sigmaK":0.05,"polynomialOrder":4"#)
         let kits = ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: smooth).steps[0]
         XCTAssertNil(kits.reference, "the curve is the kit's own, not exSpy's")
         let named = kits.settings
