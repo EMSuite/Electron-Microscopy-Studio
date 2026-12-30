@@ -14,8 +14,6 @@ struct PadEDSSettings: View {
     var body: some View {
         EDXRoomSettings(session: room.session, state: room.state, actions: room.appState.edxActions, parts: room.step.settings)
         if room.step == .elements {
-            SEMEDSInfo(state: room.appState.semEDS)
-            EDXRoomInfo(session: room.session)
             InspectorSection("File") {
                 InspectorActionRow {
                     Button("Start Over\u{2026}") { room.appState.requestStartOver() }
@@ -25,6 +23,9 @@ struct PadEDSSettings: View {
                         .accessibilityIdentifier("pad.eds.close")
                 }
             }
+            // Long lists of what the file says: below what can be done with it.
+            SEMEDSInfo(state: room.appState.semEDS)
+            EDXRoomInfo(session: room.session)
         }
     }
 }
