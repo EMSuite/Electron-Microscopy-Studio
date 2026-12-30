@@ -20,7 +20,7 @@ import TEMSession
 @Observable
 final class PadEELS {
     let appState: AppState
-    var step = PadEELSStep.edges { didSet { if step != oldValue { stepChanged() } } }
+    var step = PadEELSStep.edges { didSet { if step != oldValue { stepChanged(from: oldValue) } } }
     /// The maps' zoom as the frame's buttons have it, kept equal to the maps' own.
     let mapZoom = PaneZoomModel()
     /// The spectrum has its own buttons over it; the frame asks for a model all the same.
@@ -172,8 +172,10 @@ final class PadEELS {
     }
 
     /// The step has no strip where it shows no maps: a tool left in hand would draw nothing and still speak in the bottom line.
-    private func stepChanged() {
+    private func stepChanged(from old: PadEELSStep) {
         if step == .edges { state.tool = .pointer }
+        // The thickness comes from the low loss, the rest from the edge in hand: each step shows its part of the spectrum.
+        if step == .thickness { showWholeSpectrum() } else if old == .thickness, let edge = chosenEdge { look(at: edge) }
         showMapsOfStep()
     }
 

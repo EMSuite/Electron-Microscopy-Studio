@@ -13,7 +13,7 @@ EMStudio/App/Doors/MacCommandsOnPad.swift	highPriorityGesture	stand-in	drops a K
 EMStudio/App/Doors/MacCommandsOnPad.swift	modifiers	stand-in	makes a gesture ask for a key; see KeyedGesture	plan 2.1c
 EMStudio/App/Doors/MacCommandsOnPad.swift	onCopyCommand	real	Command-C of a keyboard; there is no Edit menu item	-
 EMStudio/App/Doors/MacCommandsOnPad.swift	onDeleteCommand	real	the Delete keys of a keyboard; there is no Edit menu item	-
-EMStudio/App/Doors/MacCommandsOnPad.swift	onModifierKeysChanged	stand-in	Option held shows the spectra of the pixel under the pointer in the EELS room; the iPad needs a way by touch	plan 2.1c
+EMStudio/App/Doors/MacCommandsOnPad.swift	onModifierKeysChanged	stand-in	Option held shows the spectra of the pixel under the pointer in the EELS room; on iPad a tap on a map shows them (EELSRoomState.probePixel)	plan 2.1c
 EMStudio/App/Doors/MacCommandsOnPad.swift	onMoveCommand	real	the arrow keys of a keyboard	-
 EMStudio/App/Doors/MacCommandsOnPad.swift	pointerStyle	mac	a finger has no pointer to shape	-
 EMStudio/App/Doors/MacCommandsOnPad.swift	simultaneousGesture	stand-in	drops a KeyedGesture: Command-click on a grain of the Maps room; the iPad needs a way by touch	plan 2.1c
@@ -55,6 +55,7 @@ EMStudio/App/SelectAllCommand.swift	onSelectAllCommand	real	the Edit menu's item
 EMStudio/App/SessionPanels.swift	namesPanelWindow	real	names a state's window; WindowTabbing does it on the Mac	-
 EMStudio/App/WindowTabbing.swift	*	mac	tabs of windows; an iPad window shows one file	-
 EMStudio/UI/AgentSettingsView.swift	*	mac	the switches of the agent door, which listens on the Mac alone; EMSuiteUI's section is the Mac's	-
+EMStudio/UI/EELSRoomInspector.swift	hint	real	the Mac's hint names the click and the right-click; on iPad an element is chosen in the table	-
 EMStudio/UI/LongTable.swift	body	stand-in	Copy and Select All of the Edit menu; a table on iPad has neither yet	plan 2.1c
 EMStudio/UI/LongTable.swift	edge	mac	the pointer over a column's edge	-
 EMStudio/UI/LongTable.swift	held	real	a tap picks one row, as no key is held	-

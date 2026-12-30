@@ -97,7 +97,8 @@ struct PadEELSRoom: View {
         let spectrum = PadPane(id: Self.spectrumPane, name: "Spectrum", kind: .spectrum, isStill: true, zoom: room.spectrumZoom)
         let results: PadResults = room.step == .edges ? .none : .fitting
         guard showsMaps, let scan else { return PadStage(panes: [spectrum], tools: [], tool: Bindable(room.state).tool, results: results) }
-        let maps = PadPane(id: Self.mapPane, name: "Maps", size: CGSize(width: scan.nx, height: scan.ny), zoom: room.mapZoom)
+        // A field, not an image: the mix and the single maps beside it take the whole place, and an image's outline would cut them off.
+        let maps = PadPane(id: Self.mapPane, name: "Maps", size: CGSize(width: scan.nx, height: scan.ny), kind: .field, zoom: room.mapZoom)
         return PadStage(panes: [maps, spectrum], tools: RegionTool.allCases.map { $0.pictureTool(room: "eels") }, tool: Bindable(room.state).tool, results: results)
     }
 
