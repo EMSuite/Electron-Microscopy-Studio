@@ -7,6 +7,7 @@
 import CoreGraphics
 import Foundation
 import ShellInspector
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
