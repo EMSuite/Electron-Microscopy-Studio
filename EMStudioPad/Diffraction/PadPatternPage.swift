@@ -309,7 +309,7 @@ final class PadPatternPage: Identifiable {
     func isScale(_ calibrated: Bool) -> Bool { calibrated && analysis.ringCalibrationExists }
 
     /// Whether the rows are compared with a crystal the person chose: a standard is one once a ring was calibrated on it.
-    var expects: Bool { analysis.isCrystalChosen || analysis.ringCalibrationExists }
+    var expects: Bool { analysis.familiesNameThePattern }
 
     /// The spacing the ring stands at, Å; nil without a scale.
     func spacing(of radius: Double) -> Double? {

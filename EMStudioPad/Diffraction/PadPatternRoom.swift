@@ -147,7 +147,7 @@ extension PadPatternTool {
     }
 }
 
-extension String {
+nonisolated extension String {
     var uppercasedFirst: String { prefix(1).uppercased() + dropFirst() }
     /// The kits' reasons come with and without a capital and a full stop.
     var asSentence: String { uppercasedFirst + (hasSuffix(".") ? "" : ".") }
