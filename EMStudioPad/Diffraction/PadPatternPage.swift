@@ -81,10 +81,10 @@ final class PadPatternPage: Identifiable {
         canvas = CanvasModel(image: size)
         ring = RingInHand(in: size)
         canvas.onChange = { [weak self] in self?.take($0) }
-        rings.onOutcome = { page, _ in
+        rings.onOutcome = { page, outcome in
             page.room?.show(page.item.id, asPattern: true)
             page.room?.comeForward()
-            page.stepped()
+            page.stepped(outcome)
         }
         analysis.bind(image)
         refresh()
@@ -150,9 +150,14 @@ final class PadPatternPage: Identifiable {
     /// The person goes on: what was refused is answered.
     func goOn() { refusal = nil }
 
-    /// A step was undone or redone.
-    func stepped() {
+    /// A step was undone or redone, or no longer fitted. What it ended is said.
+    func stepped(_ outcome: UndoOutcome) {
         goOn()
+        if !outcome.ran {
+            refusal = Refusal(title: outcome.direction == .undo ? "Not undone" : "Not redone", reason: "\(outcome.name.text) no longer fits what is there now.")
+        } else if analysis.stoppedByUndo.contains(.ringFitStopped) {
+            refusal = Refusal(title: "The ring fit stopped", reason: "An undo or redo changed what it works from.")
+        }
         refresh()
     }
 
@@ -181,8 +186,13 @@ final class PadPatternPage: Identifiable {
     private func moveRing(from: CanvasMark, to: CanvasMark) {
         let (moved, centre) = ring.following(to.points, from: from.points)
         view.selection = nil
+        guard centre != from.points[0] else {
+            return rings.perform(UndoName.move(.calibrationRing), in: undoManager) { $0.ring = moved }
+        }
+        // One drag is one undo, though it moves the centre and the ring.
+        undoManager?.beginUndoGrouping()
+        defer { undoManager?.endUndoGrouping() }
         rings.perform(UndoName.move(.calibrationRing), in: undoManager) { $0.ring = moved }
-        guard centre != from.points[0] else { return }
         let onImage = PictureCorner.imagePoint(centre)
         analysis.steps.perform(.changeCentre, in: undoManager) { $0.setCentre(row: onImage.y, column: onImage.x) }
     }
@@ -198,7 +208,10 @@ final class PadPatternPage: Identifiable {
     func setRadius(_ radius: Double) {
         view.selection = nil
         goOn()
-        rings.nudge(UndoName.change(.calibrationRing), in: undoManager) { $0.ring.radius = radius }
+        rings.nudge(UndoName.change(.calibrationRing), in: undoManager) {
+            $0.ring.radius = radius
+            if let centre = $0.centre { $0.ring = $0.ring.reachable(about: centre, in: $0.size) }
+        }
         refresh()
     }
 
@@ -329,6 +342,15 @@ nonisolated enum PadPatternFormat {
     static func listed(_ row: DiffractionReadoutRow) -> String? {
         guard let family = row.family, let d = row.dListed else { return nil }
         return "\(family) \(spacing(d))"
+    }
+    /// What stands in the place of a listed ring where there is none.
+    static func unlisted(_ row: DiffractionReadoutRow) -> String {
+        switch row.verdict {
+        case "ambiguous": "Several fit"
+        case "beyondKMax": "Past the list"
+        case "noneWithinTolerance": "None fits"
+        default: row.verdictWords.uppercasedFirst
+        }
     }
     static func difference(_ row: DiffractionReadoutRow) -> String? {
         row.deltaPercent.map { ($0 > 0 ? "+" : "") + UnitDisplay.fixed($0, places: 2) + " %" }

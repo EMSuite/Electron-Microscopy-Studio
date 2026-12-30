@@ -103,7 +103,7 @@ struct PadPatternTable: View {
     private func cells(_ row: DiffractionReadoutRow, hasScale: Bool, expects: Bool) -> [(title: String, value: String)] {
         guard let radius = row.radiusPx else { return [] }
         let values = (hasScale ? [row.d.map(PadPatternFormat.spacing) ?? "", row.q.map(PadPatternFormat.q) ?? ""] : []) + [PadPatternFormat.radius(radius)]
-            + (expects ? [PadPatternFormat.listed(row) ?? "None fits", PadPatternFormat.difference(row) ?? ""] : [])
+            + (expects ? [PadPatternFormat.listed(row) ?? PadPatternFormat.unlisted(row), PadPatternFormat.difference(row) ?? ""] : [])
         return zip(titles(hasScale: hasScale, expects: expects), values).map { ($0, $1) }
     }
 

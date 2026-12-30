@@ -43,6 +43,20 @@ package nonisolated struct RingInHand: Equatable, Sendable {
         CGPoint(x: centre.x + radius * cos(angle), y: centre.y + radius * sin(angle))
     }
 
+    /// The same ring held where a finger reaches it: its point turned into the picture where it is outside. As it is when no part of it is inside.
+    package func reachable(about centre: CGPoint, in size: CGSize) -> RingInHand {
+        let picture = CGRect(origin: .zero, size: size)
+        guard !picture.contains(point(about: centre)) else { return self }
+        for step in 1...36 {
+            for turn in [Double(step), -Double(step)] {
+                var turned = self
+                turned.angle += turn * .pi / 36
+                if picture.contains(turned.point(about: centre)) { return turned }
+            }
+        }
+        return self
+    }
+
     /// The radii between which a fit looks for the ring, to a tenth of a pixel: what the app says is what the fit reads.
     package var annulus: (inner: Double, outer: Double) {
         let reach = reach ?? max(3, radius / 12)

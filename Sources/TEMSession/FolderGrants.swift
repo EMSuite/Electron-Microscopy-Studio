@@ -111,19 +111,25 @@ package nonisolated enum FolderGrants {
         return "Choose “\(folder)”, the folder that holds \(file.lastPathComponent), or a folder around it."
     }
 
+    #if os(macOS)
+    private static let system = "macOS", allow = " and click Allow"
+    #else
+    private static let system = "iPadOS", allow = ""
+    #endif
+
     /// The panel's sentence: what is asked for and why.
     package static func askSentence(for file: URL) -> String {
         let folder = file.deletingLastPathComponent().lastPathComponent
         if file.pathExtension.lowercased() == "ser" {
             return "\(AppName.display) reads the TIA file \(file.lastPathComponent) with the .emi beside it (its units and voltage), "
-                + "and macOS lets it open it only with the folder. Choose “\(folder)” and click Allow; \(AppName.display) remembers the folder."
+                + "and \(system) lets it open it only with the folder. Choose “\(folder)”\(allow); \(AppName.display) remembers the folder."
         }
         if TIAImageReader.extensions.contains(file.pathExtension.lowercased()) {
             return "\(AppName.display) reads the TIA file \(file.lastPathComponent) with the .ser series beside it, "
-                + "and macOS lets it open them only with the folder. Choose “\(folder)” and click Allow; \(AppName.display) remembers the folder."
+                + "and \(system) lets it open them only with the folder. Choose “\(folder)”\(allow); \(AppName.display) remembers the folder."
         }
         return "\(AppName.display) reads the NORDIF scan \(file.lastPathComponent) with the Setting.txt and the background pattern beside it, "
-            + "and macOS lets it open them only with the folder. Choose “\(folder)” and click Allow; \(AppName.display) remembers the folder."
+            + "and \(system) lets it open them only with the folder. Choose “\(folder)”\(allow); \(AppName.display) remembers the folder."
     }
 
     /// The folder `data` resolves to while it is still the one at `path`: a bookmark follows a folder that was moved or renamed, and

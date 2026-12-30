@@ -100,6 +100,7 @@ private struct PadStandardRows: View {
             }
             .labelsHidden()
             .fixedSize()
+            .disabled(analysis.isFitting)
             .accessibilityIdentifier("pad.pattern.standard")
         }
         InspectorRow("Ring") {
@@ -108,6 +109,7 @@ private struct PadStandardRows: View {
             }
             .labelsHidden()
             .fixedSize()
+            .disabled(analysis.isFitting)
             .accessibilityIdentifier("pad.pattern.standardRing")
         }
         InspectorActionRow {

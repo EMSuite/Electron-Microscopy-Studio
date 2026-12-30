@@ -39,6 +39,20 @@ nonisolated final class PadPatternTests: XCTestCase {
         XCTAssertEqual(ring.through(centre, about: centre).annulus.inner, 1)
     }
 
+    /// Red under: a ring made large by the slider keeps its point outside the picture, where no finger reaches it.
+    func testALargeRingIsHeldInsideThePicture() {
+        let size = CGSize(width: 512, height: 512), centre = CGPoint(x: 256, y: 300)
+        var ring = RingInHand(in: size)
+        XCTAssertEqual(ring.reachable(about: centre, in: size), ring, "within reach already")
+        ring.radius = 350
+        XCTAssertFalse(CGRect(origin: .zero, size: size).contains(ring.point(about: centre)))
+        let held = ring.reachable(about: centre, in: size)
+        XCTAssertTrue(CGRect(origin: .zero, size: size).contains(held.point(about: centre)))
+        XCTAssertEqual(held.radius, 350)
+        ring.radius = 900
+        XCTAssertEqual(ring.reachable(about: centre, in: size), ring, "no part of it is in the picture")
+    }
+
     /// The app's computed gold pattern (0.0125 Å⁻¹ per pixel, a 4.0782 Å, the centre at 256, 256) by the iPad's steps: the ring is dragged
     /// about a pixel beside {111}, calibrates the scale, and is then dragged beside {200}.
     @MainActor func testARingDraggedNearGoldCalibratesThePattern() async throws {

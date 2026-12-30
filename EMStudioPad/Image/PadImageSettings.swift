@@ -55,6 +55,7 @@ struct PadCloseButton: View {
 
     var body: some View {
         Button(title) {
+            PendingEdits.commitAll()   // a number still being typed belongs to the work that is kept
             loss = lost
             if loss == nil { room.close(item) } else { isAsking = true }
         }

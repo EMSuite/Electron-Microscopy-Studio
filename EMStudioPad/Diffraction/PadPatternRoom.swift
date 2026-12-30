@@ -117,8 +117,12 @@ struct PadPatternRoom: View {
         var detail = PadPatternFormat.radius(radius)
         if page.isScale(row.isCalibrating) {
             detail = "It set the scale."
-        } else if page.expects, let listed = PadPatternFormat.listed(row), let difference = PadPatternFormat.difference(row) {
-            detail = "\(page.analysis.crystal.name) \(listed), \(difference)"
+        } else if page.expects {
+            detail = if let listed = PadPatternFormat.listed(row), let difference = PadPatternFormat.difference(row) {
+                "\(page.analysis.crystal.name) \(listed), \(difference)"
+            } else {
+                "\(page.analysis.crystal.name): \(PadPatternFormat.unlisted(row))."
+            }
         }
         return PadSentence(.result, "\(name): d = \(PadPatternFormat.spacing(d))", detail: detail)
     }

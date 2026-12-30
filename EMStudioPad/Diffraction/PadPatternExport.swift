@@ -4,6 +4,7 @@
 //        rings and spots as a table. The figure, the table and the methods record in both are the Mac app's own.
 //
 
+import ShellControls
 import ShellExport
 import SwiftUI
 import TEMBase
@@ -66,10 +67,10 @@ struct PadPatternExportMenu: View {
     let figure: PadPatternFigure
 
     var body: some View {
-        Button("Figure\u{2026}", systemImage: "photo", action: chooseFigure)
-            .disabled(page.view.presentation.canvas == nil || export.isWriting)
+        Button("Figure\u{2026}", systemImage: "photo", action: { PendingEdits.run { chooseFigure() } })
+            .disabled(!page.view.showsCanvas(generation: page.item.session.generation) || export.isWriting)
             .accessibilityIdentifier("pad.pattern.export.figure")
-        Button("Rings and Spots (CSV)\u{2026}", systemImage: "tablecells", action: writeTable)
+        Button("Rings and Spots (CSV)\u{2026}", systemImage: "tablecells", action: { PendingEdits.run { writeTable() } })
             .disabled(page.rows.isEmpty || export.isWriting)
             .accessibilityIdentifier("pad.pattern.export.table")
     }
