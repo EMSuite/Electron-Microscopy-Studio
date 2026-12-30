@@ -62,6 +62,7 @@ EMStudio/UI/LongTable.swift	body	stand-in	Copy and Select All of the Edit menu; 
 EMStudio/UI/LongTable.swift	edge	mac	the pointer over a column's edge	-
 EMStudio/UI/LongTable.swift	held	real	a tap picks one row, as no key is held	-
 EMStudio/UI/LongTable.swift	pressed	real	Command-C is taken as a key on the Mac	-
+EMStudio/UI/PatternsProcessingInspector.swift	onRowLine	real	a switch without words sits on the line of its row; on iPad its foot would stand there	-
 EMStudio/UI/SettingsWindow.swift	SettingsSection	mac	no Agents section: the agent door listens on the Mac alone	-
 EMStudio/UI/SettingsWindow.swift	body	mac	no Agents section: the agent door listens on the Mac alone	-
 EMStudio/UI/SettingsWindow.swift	systemImage	mac	no Agents section: the agent door listens on the Mac alone	-
