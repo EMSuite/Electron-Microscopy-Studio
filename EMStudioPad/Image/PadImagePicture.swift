@@ -116,7 +116,7 @@ private struct PadMarkButtons: View {
     }
 }
 
-private struct PadMarkButtonStyle: ButtonStyle {
+struct PadMarkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body)

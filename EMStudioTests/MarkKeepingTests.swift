@@ -738,8 +738,13 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         } catch {
             SessionPanels.tell(error, item: item, target: target, appState: state)
         }
+        #if os(macOS)
+        let remedy = "Change that in Finder with Get Info, then save again."
+        #else
+        let remedy = "Save it in another folder."   // iPadOS has no Get Info that changes a folder's permissions
+        #endif
         XCTAssertEqual(state.errorMessage, "Could not save planted.dm4.mactem.h5. The folder of the image does not allow writing. "
-            + "Change that in Finder with Get Info, then save again. The marks are kept in \(AppName.display) and come back when the image "
+            + remedy + " The marks are kept in \(AppName.display) and come back when the image "
             + "opens again.")
         XCTAssertTrue(item.measurements.isDirty)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["planted.dm4"])

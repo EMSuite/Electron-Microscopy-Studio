@@ -140,4 +140,16 @@ package nonisolated struct DiffractionSavedWork: Codable, Equatable, Sendable {
     package var simulation = Simulation()
 
     package init() {}
+
+    /// The same work on a picture that has `rows` more above it.
+    func shifted(byRows rows: Double) -> DiffractionSavedWork {
+        var work = self
+        work.centre?.row += rows
+        for i in work.rings.indices { work.rings[i].centre?.row += rows }
+        for i in work.spots.indices {
+            work.spots[i].clickRow += rows
+            work.spots[i].row? += rows
+        }
+        return work
+    }
 }

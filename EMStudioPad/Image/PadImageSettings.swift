@@ -46,7 +46,7 @@ struct PadImageSettings: View {
 }
 
 /// Closes the image, and asks first when marks, a scale or the work in FFT would be lost.
-private struct PadCloseButton: View {
+struct PadCloseButton: View {
     let room: PadImages
     let item: OpenItem
     @State private var isAsking = false
@@ -54,20 +54,28 @@ private struct PadCloseButton: View {
     @State private var loss: String?
 
     var body: some View {
-        Button("Close Image") {
+        Button(title) {
+            PendingEdits.commitAll()   // a number still being typed belongs to the work that is kept
             loss = lost
             if loss == nil { room.close(item) } else { isAsking = true }
         }
             .accessibilityIdentifier("pad.image.close")
             .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
-                Button("Close Image", role: .destructive) { room.close(item) }
+                Button(title, role: .destructive) { room.close(item) }
             } message: {
                 Text(loss ?? "")
             }
     }
 
-    /// What goes with the image; nil when nothing does. Marks and a scale are kept in the app, unless that failed; the work in FFT is not kept yet.
+    private var title: String { room.isPattern(item) ? "Close Pattern" : "Close Image" }
+
     private var lost: String? {
+        let losses = [lostOfImage, room.lostPattern(of: item)].compactMap(\.self)
+        return losses.isEmpty ? nil : losses.joined(separator: " ")
+    }
+
+    /// What goes with the image; nil when nothing does. Marks and a scale are kept in the app, unless that failed; the work in FFT is not kept yet.
+    private var lostOfImage: String? {
         switch (item.hasWork && room.work.losesMarks(of: item), item.fft.work != nil) {
         case (true, true): "Its marks and the scale set by hand could not be kept and are lost, and so is the work in FFT, which is not saved yet."
         case (true, false): "Its marks and the scale set by hand could not be kept and are lost."
@@ -206,7 +214,7 @@ private struct PadScaleEntryRows: View {
 }
 
 /// The histogram with the window's two edges, the colour maps and the gamma.
-private struct PadContrastSection: View {
+struct PadContrastSection: View {
     @Bindable var presentation: ImagePresentation
     /// Grey first, as microscopes show it.
     private static let maps: [(ColormapKind, String)] = [(.gray, "Gray"), (.inferno, "Inferno"), (.viridis, "Viridis"), (.rdbu, "RdBu")]
@@ -237,6 +245,22 @@ private struct PadContrastSection: View {
     }
 }
 
+/// Goes through the frames of a stack.
+struct PadFrameRow: View {
+    let room: PadImages
+    let item: OpenItem
+
+    var body: some View {
+        if let stack = item.stack {
+            AdjustmentSlider("Frame", value: Binding(get: { Double(item.requestedFrame + 1) },
+                                                     set: { room.items.slideFrame(item, to: Int($0.rounded()) - 1) }),
+                             in: 1...Double(max(stack.frameCount, 2)), step: 1, format: .number.precision(.fractionLength(0)),
+                             unit: "of \(stack.frameCount)")
+                .accessibilityIdentifier("pad.image.frame")
+        }
+    }
+}
+
 /// What the file is and what must be said about it, its databar and its frames, and Close.
 private struct PadFileSection: View {
     let room: PadImages
@@ -247,18 +271,15 @@ private struct PadFileSection: View {
         InspectorSection("File") {
             // While Set Scale is open it has the switch.
             if room.scaleEntry == nil { PadDatabarRows(page: page, title: "Measure with databar") }
-            if let stack = item.stack {
-                AdjustmentSlider("Frame", value: Binding(get: { Double(item.requestedFrame + 1) },
-                                                         set: { room.items.slideFrame(item, to: Int($0.rounded()) - 1) }),
-                                 in: 1...Double(max(stack.frameCount, 2)), step: 1, format: .number.precision(.fractionLength(0)),
-                                 unit: "of \(stack.frameCount)")
-                    .accessibilityIdentifier("pad.image.frame")
+            PadFrameRow(room: room, item: item)
+            if item.stack != nil {
                 InspectorSwitchRow("Same contrast for every frame", isOn: Binding(
                     get: { item.presentation.contrast == .own },
                     set: { $0 ? item.presentation.holdCurrentRange() : item.presentation.releaseRange() }))
             }
             if let failure = item.readFailure { InspectorWarning(failure) }
             notes
+            PadKindRow(room: room, item: item)
             InspectorActionRow {
                 if item.canGoBack { PadGoBackButton(page: page) }
                 if item.hasKeptMarksToDelete { PadDeleteKeptMarksButton(room: room, item: item) }

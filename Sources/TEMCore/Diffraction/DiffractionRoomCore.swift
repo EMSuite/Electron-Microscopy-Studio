@@ -89,6 +89,18 @@ package nonisolated struct MeasuredRing: Sendable, Equatable, Identifiable {
     }
     package var radius: Double? { fit?.isUsable == true ? fit?.radius : nil }
     package var ellipse: RingEllipse? { fit?.fit.map { RingOverlay.ellipse(of: $0) } }
+
+    /// The same ring on a picture that has `rows` more above it.
+    package func shifted(byRows rows: Double) -> MeasuredRing {
+        guard rows != 0, let fit, let e = fit.fit else { return self }
+        var ring = self
+        let moved = EllipseCalibrationFit(centerQX: e.centerQX + rows, centerQY: e.centerQY, a: e.a, b: e.b, theta: e.theta,
+                                          normalizedResidual: e.normalizedResidual, conicResidual: e.conicResidual, sampleCount: e.sampleCount,
+                                          occupiedAngularBins: e.occupiedAngularBins, model: e.model, profile: e.profile,
+                                          profileFallbackReason: e.profileFallbackReason, sparseCoverage: e.sparseCoverage, ringEvidence: e.ringEvidence)
+        ring.fit = RingRadiusFit(fit: moved, report: fit.report, refusals: fit.refusals)
+        return ring
+    }
 }
 
 /// A spot the user clicked or Index found (#784: found spots are ordinary marks): the click (a found spot's own centre), the refined
@@ -107,6 +119,14 @@ package nonisolated struct MeasuredSpot: Sendable, Equatable, Identifiable {
                  intensity: Double? = nil) {
         self.id = id; self.clickRow = clickRow; self.clickColumn = clickColumn
         self.row = row; self.column = column; self.radius = radius; self.refusal = refusal; self.intensity = intensity
+    }
+
+    /// The same spot on a picture that has `rows` more above it.
+    package func shifted(byRows rows: Double) -> MeasuredSpot {
+        var spot = self
+        spot.clickRow += rows
+        spot.row? += rows
+        return spot
     }
 }
 

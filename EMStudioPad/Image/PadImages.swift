@@ -63,10 +63,14 @@ final class PadImages {
     @ObservationIgnored private var refusal: (any Error)?
     @ObservationIgnored private var accesses: [OpenItem.ID: LibraryAccess] = [:]
     @ObservationIgnored private var pages: [OpenItem.ID: PadImagePage] = [:]
+    @ObservationIgnored var patterns: [OpenItem.ID: PadPatternPage] = [:]
+    /// What the person said a file is, a diffraction pattern or not, where the file does not say it itself.
+    var saidPattern: [OpenItem.ID: Bool] = [:]
 
     init(workStore: WorkStore? = .standard()) {
         work = WorkKeeping(store: workStore)
         work.keepMarks(of: items)
+        keepPatterns()
         items.onReadFailure = { [weak self] url, error in
             guard let self else { return }
             // The library says what is wrong with a file it opens, in the file's row; an open image that could not be read again has none.
@@ -142,6 +146,7 @@ final class PadImages {
         scaleEntry = nil
         pages.removeValue(forKey: item.id)?.forgetSteps()
         item.fft.steps.forget()
+        forgetPattern(item)
         undo.refresh()
         items.close(item.id)
         items.restoreSelected()

@@ -120,8 +120,12 @@ enum SessionPanels {
         var text = ErrorDetail.text(error)
         // Denied at the place just chosen in the panel: choosing it again would not help, the folder has to let the app write.
         if case .url = target, let failure = error as? SessionSaving.Failure, failure.isDenied {
-            text = "Could not save \(item.sessionFileName ?? "the session file"). The folder of the image does not allow writing. "
-                + "Change that in Finder with Get Info, then save again."
+            #if os(macOS)
+            let remedy = "Change that in Finder with Get Info, then save again."
+            #else
+            let remedy = "Save it in another folder."
+            #endif
+            text = "Could not save \(item.sessionFileName ?? "the session file"). The folder of the image does not allow writing. " + remedy
         }
         if appState.work.keepsMarks(of: item) {
             text += " The marks are kept in \(AppName.display) and come back when the image opens again."

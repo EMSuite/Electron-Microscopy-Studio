@@ -53,6 +53,7 @@ EMStudio/App/RelatedFileAccess.swift	init	mac	sets the picked file a related ite
 EMStudio/App/RelatedFileAccess.swift	primaryPresentedItemURL	mac	the picked file a related item belongs to	-
 EMStudio/App/SelectAllCommand.swift	onSelectAllCommand	real	the Edit menu's item; on iPad Command-A of a keyboard	-
 EMStudio/App/SessionPanels.swift	namesPanelWindow	real	names a state's window; WindowTabbing does it on the Mac	-
+EMStudio/App/SessionPanels.swift	text	real	Finder's Get Info changes a folder's permissions on the Mac; the iPad names another folder instead	-
 EMStudio/App/WindowTabbing.swift	*	mac	tabs of windows; an iPad window shows one file	-
 EMStudio/UI/AgentSettingsView.swift	*	mac	the switches of the agent door, which listens on the Mac alone; EMSuiteUI's section is the Mac's	-
 EMStudio/UI/LongTable.swift	body	stand-in	Copy and Select All of the Edit menu; a table on iPad has neither yet	plan 2.1c

@@ -1411,3 +1411,30 @@ class that conforms to `PadRoom`, with its screen, its exports and its open file
 used to need the same three files.
 
 **What would reverse it.** People who open a file in two rooms at once, an image and its spectra. Then the window needs a way to choose between them.
+
+## 2026-12-29 — A diffraction pattern on iPad opens lit, and its ring is dragged by a point (#1308)
+
+**What.** On iPad the file's reciprocal axes, or the switch Diffraction Pattern in Settings, take a picture to the Diffraction room, and a
+file with a ring, a spot or a scale kept from there opens in it again. The first step is Calibrate: the beam found, the scale from a standard's
+ring, and the spacing of rings and spots; Index and Thickness say that they are not on iPad yet. The ring in hand hangs on the pattern's
+centre and one point of the ring, and dragging the centre leaves that point where it is. A measured pattern opens on its 1st to 99th
+percentile. Every fit, the table, the CSV and the figure's numbers are the Mac's.
+
+**Why.** A fingertip covers the two circles of an annulus the Mac draws, so one circle is dragged and the fit looks a twelfth of the radius
+to each side; Search sets it otherwise. On the Mac's window (0 to 99.8 %) the rings of the public gold pattern `au_xgrating_20cm.tif` are black
+beside the beam, and nobody can drag a circle onto a ring they do not see. A pattern is an image to the readers and to the library, so both rooms share the open files
+(`PadImages`), and the switch between them needs no second read.
+
+**What would reverse it.** A ring of the shared canvas's own.
+
+## 2026-12-30 — The EDS room on iPad keeps the Mac's state and has three steps (#1302)
+
+**What.** `PadEDS` owns a Mac `AppState` of which only the EDS room is used, so elements, fit, kept work, SEM additions and exports are the Mac's own
+code. The steps are Elements (the spectrum alone), Maps and Composition; the settings show the sections of the step on screen. An opening ends when
+the spectra are there, and Auto ID goes on by itself. The room lists every extension the Mac's EDS room reads, Velox `.emd` and HyperSpy `.hspy`
+among them; a file goes to its room by its content, so an `.emd` with an image only opens as an image.
+
+**Why.** A second model for iPad would be a second place for the numbers to go wrong. Element maps, periodic table and method do not fit one
+narrow panel together.
+
+**What would reverse it.** The state of the other rooms, which comes along unused, costing noticeable memory or launch time on iPad.
