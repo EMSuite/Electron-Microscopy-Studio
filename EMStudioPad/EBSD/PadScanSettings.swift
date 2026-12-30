@@ -89,7 +89,7 @@ private struct PadRunMapRows: View {
                 IndexingLegend(session: session)
                 if !session.isIndexing {
                     InspectorActionRow {
-                        Button("Index Again from the Start") { PendingEdits.run { room.runAgain() } }
+                        Button(session.method == .dictionary && session.refinesAfterIndexing && session.refinesAlone ? "Refine Again" : "Index Again from the Start") { PendingEdits.run { room.runAgain() } }
                             .disabled(!session.canIndex)
                             .accessibilityIdentifier("pad.index.again")
                     }

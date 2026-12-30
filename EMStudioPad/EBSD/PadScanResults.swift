@@ -49,13 +49,24 @@ extension PadMaps {
         }
         guard let result = session.result, let run = session.shownRun, result.reachedCount > 0 else {
             if let failure = session.failure { return PadSentence(.check, "The run failed", detail: failure) }
-            return PadSentence(.empty, "Not indexed yet", detail: session.refusal ?? session.verbHelp + ".")
+            return PadSentence(.empty, "Not indexed yet", detail: session.refusal ?? session.patternFailure ?? session.verbHelp + ".")
         }
         let count = IndexingInfoFormat.mapCount(result, stopped: run.wasStopped, failed: run.failure != nil).uppercasedFirst
+        // What a run that ended early costs, or that it is not kept with the file.
+        let loss = session.unkeptRun ?? (work.hasFailed(.patterns) ? "This work could not be saved with the file." : nil)
+        let doubt = [session.patternFailure, stoppedOutOfSight ? "It stopped when the app left the screen." : nil, loss].compactMap(\.self).joined(separator: " ")
         if session.isStale { return PadSentence(.check, "The settings changed since this run", detail: count) }
         if let failure = run.failure { return PadSentence(.check, count, detail: failure) }
-        if run.wasStopped { return PadSentence(.check, count, detail: stoppedOutOfSight ? "It stopped when the app left the screen." : nil) }
+        if run.wasStopped { return PadSentence(.check, count, detail: doubt.isEmpty ? nil : doubt) }
+        if !doubt.isEmpty { return PadSentence(.check, count, detail: doubt) }
         return PadSentence(.result, count, detail: session.readout(at: patterns.pinned)?.uppercasedFirst)
+    }
+
+    /// The Dictionary run is there and only its refinement is missing, unfinished or made with other settings.
+    var refinesNext: Bool {
+        guard indexing.method == .dictionary, indexing.refinesAfterIndexing, indexing.refinesAlone else { return false }
+        guard let shown = indexing.shownRun, shown.refinement != nil else { return true }
+        return shown.endedEarly || indexing.isStale
     }
 
     /// The one button of the bottom line; none while there is nothing to go on with.
@@ -74,6 +85,7 @@ extension PadMaps {
         guard step == .index else { return nil }
         if indexing.isIndexing { return PadVerb("Stop", isQuiet: true) { [self] in indexing.stop() } }
         if indexing.canContinue { return PadVerb("Continue", isQuiet: true) { [self] in PendingEdits.run { self.run() } } }
+        if refinesNext { return PadVerb("Refine", disabledReason: indexing.refusal) { [self] in PendingEdits.run { self.run() } } }
         if let shown = indexing.shownRun, shown.method == indexing.method, !indexing.isStale, !shown.endedEarly { return PadVerb("Open in Maps") { [self] in step = .maps } }
         return PadVerb("Index All Points", disabledReason: indexing.refusal ?? (indexing.canIndex ? nil : "The patterns are still being processed.")) { [self] in PendingEdits.run { self.run() } }
     }

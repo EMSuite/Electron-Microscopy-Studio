@@ -79,10 +79,14 @@ extension PadMaps {
     private func showResult() {
         if indexing.openInMapsRefusal == nil, let run = indexing.shownRun, run.id != handedRun {
             do {
-                guard let document = try indexing.mapsDocument() else { return }
                 handedRun = run.id
-                hasPoint = true
-                Task { await show(document, at: patterns.pinned) }
+                guard let document = try indexing.mapsDocument() else {
+                    if session.analysis == nil, !isAnalysing { examine() }
+                    return
+                }
+                hasPoint = hasPoint || patterns.pinned != .origin
+                let file = fileID
+                Task { if file == fileID { await show(document, at: patterns.pinned) } }
             } catch { problem = ErrorDetail.text(error) }
         } else if session.analysis == nil, !isAnalysing {
             examine()
@@ -92,6 +96,7 @@ extension PadMaps {
     /// Another of the maps of this scan: the file's own, or a run's.
     func show(source id: OrientationMapSession.Document.ID) {
         guard let drawn = session.showSource(id) else { return }
+        forgetMapSteps()
         Task {
             await drawn.value
             if session.document?.id == id { examine() }
@@ -143,13 +148,22 @@ extension PadMaps {
     func run() {
         problem = nil
         stoppedOutOfSight = false
-        if indexing.canContinue { indexing.continueIndexing() } else { indexing.index() }
+        holdScreen(for: indexing.canContinue ? indexing.continueIndexing() : indexing.index())
     }
 
     func runAgain() {
         problem = nil
         stoppedOutOfSight = false
-        indexing.index()
+        holdScreen(for: indexing.index())
+    }
+
+    /// A run ends when the screen locks, so it stays on until the run has ended, whichever room is seen.
+    private func holdScreen(for run: Task<Void, Never>) {
+        UIApplication.shared.isIdleTimerDisabled = true
+        Task {
+            await run.value
+            if !indexing.isIndexing { UIApplication.shared.isIdleTimerDisabled = false }
+        }
     }
 
     /// The app may be ended out of sight, and a run there has no graphics chip: it ends with its rows, and a button goes on with it.

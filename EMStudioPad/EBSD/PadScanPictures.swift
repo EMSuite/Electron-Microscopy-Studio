@@ -43,8 +43,8 @@ struct PadScanPatternPicture: View {
             chooser.frame(width: fit.width).position(x: fit.midX, y: context.fit.minY + 22)
         }
         .padPictureCorner(context, .bottomLeading) {
-            let point = room.patterns.pinned
-            Text("Row \(point.row), column \(point.column)").pictureLabelPlate().accessibilityIdentifier("pad.patterns.point")
+            // The point of the pattern on screen: another one's may still be read, or refused.
+            if let point = isIndex ? room.indexing.patternPosition : room.patterns.patternPosition { Text("Row \(point.row), column \(point.column)").pictureLabelPlate().accessibilityIdentifier("pad.patterns.point") }
         }
         .accessibilityIdentifier("pad.patterns.pattern")
     }
@@ -105,7 +105,7 @@ struct PadScanMapPicture: View {
                 PadPictureScaleBar(perPixel: dataset.stepX, unit: PadMapFormat.unit(dataset.scanUnit), pixels: dataset.scanColumns, width: context.fit.width, zoom: canvas.zoom)
             }
         }
-        .padPictureCorner(context, .topLeading) { Text(verbatim: name).pictureLabelPlate() }
+        .padPictureCorner(context, .topLeading) { if let name { Text(verbatim: name).pictureLabelPlate() } }
         .padPictureCorner(context, .topTrailing) {
             if hasKey, room.step == .index, room.indexing.result != nil {
                 key.padding(8).background(.regularMaterial, in: .rect(cornerRadius: 10))
@@ -132,11 +132,13 @@ struct PadScanMapPicture: View {
         }
     }
 
-    private var name: String {
-        if room.step == .index { return room.indexing.result == nil ? "Mean intensity" : room.indexing.layer.title }
+    private var name: String? {
+        if room.step == .index, room.indexing.result != nil { return room.indexing.layer.title }
+        // Until a quality map is made, the one before it stands there.
+        if room.patterns.mapChoice == .imageQuality || room.patterns.mapChoice == .dotProduct, room.patterns.chosenImage == nil { return nil }
         return PatternsRoomState.mapMenu(room.patterns.virtualGrid, hasMix: false).lazy.compactMap { entry -> String? in
             if case .map(room.patterns.mapChoice, let title) = entry { title } else { nil }
-        }.first ?? ""
+        }.first
     }
 
     @ViewBuilder private func pixels(_ geometry: CanvasGeometry) -> some View {

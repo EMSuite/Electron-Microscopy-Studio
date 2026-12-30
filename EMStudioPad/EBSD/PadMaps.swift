@@ -101,8 +101,9 @@ final class PadMaps {
             close()
             begin(access)
             step = .patterns
-            await patterns.bind(document).value
+            let shown = patterns.bind(document)
             adopt()
+            await shown.value
         } else {
             let document = try await OrientationMapSession.read(url)
             try Task.checkCancellation()
@@ -126,9 +127,16 @@ final class PadMaps {
     /// Puts a map on screen, its grains and its texture after it.
     func show(_ document: OrientationMapSession.Document, at point: EBSDPosition = .origin) async {
         let file = fileID
+        forgetMapSteps()
         await session.bind(document, pinned: point).value
         guard file == fileID, session.document?.id == document.id else { return }
         examine()
+    }
+
+    /// A setting of one map (where X points) is not another's, so its steps end with it.
+    func forgetMapSteps() {
+        steps.forget()
+        undo.refresh()
     }
 
     /// Finds the grains and the texture of the map on screen.

@@ -63,7 +63,7 @@ extension IndexingSession {
 
     /// Index refines alone (design §3): the Dictionary run is current and complete, the patterns it read can be read
     /// (`refinePlan(of:)`), and its refinement is missing, stale, stopped, failed or incomplete.
-    var refinesAlone: Bool {
+    package var refinesAlone: Bool {
         guard let base = runs[.dictionary], !isStale(of: .dictionary), base.result.isComplete, !base.endedEarly,
               refinePlan(of: base) != nil else { return false }
         guard let held = heldRefinement else { return true }

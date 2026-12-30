@@ -800,6 +800,7 @@ package final class IndexingSession {
         let first = old?.result.rowsDone ?? 0
         runs[.hough] = IndexingRun(id: run, result: old?.result ?? IndexingResult(scanRows: rows, scanColumns: columns, phases: inputs.phases), inputs: inputs,
                                    source: source.kind, projectionCenter: IndexingPlan.meanProjectionCenter(detector))
+        runs[.hough]?.houghPlan = old?.houghPlan   // until its own is made
         isIndexing = true; runningMethod = .hough; progress = Double(first) / Double(max(rows, 1)); chunksDone = 0; chunksTotal = 0
         if !IndexingLayer.layers(for: .hough).contains(layer) { layer = .ipfZ }
         palette = IndexingPalette(layer: layer, phases: inputs.phases)
@@ -884,6 +885,7 @@ package final class IndexingSession {
         runs[.dictionary] = IndexingRun(id: run, result: old?.result ?? IndexingResult(scanRows: rows, scanColumns: columns, phases: inputs.phases,
                                                                         metric: settings.metric),
                                         inputs: inputs, source: source.kind, projectionCenter: IndexingPlan.meanProjectionCenter(detector))
+        if let old { runs[.dictionary]?.dictionaryPlans = old.dictionaryPlans }   // until its own are made
         refinedRun = nil   // a refinement of the run replaced goes with it
         isIndexing = true; runningMethod = .dictionary; progress = Double(done) / Double(max(rows, 1)); chunksDone = 0; chunksTotal = 0; chunkPhase = nil
         if !IndexingLayer.layers(for: .dictionary).contains(layer) { layer = .ipfZ }

@@ -10,7 +10,6 @@ import ShellOrientation
 import ShellPad
 import ShellUndo
 import SwiftUI
-import UIKit
 import TEMCore
 import TEMSession
 
@@ -54,12 +53,7 @@ struct PadMapsRoom: View {
         .onChange(of: room.texture.index) { export.forget() }
         .onChange(of: room.setup) { export.forget() }
         .onChange(of: room.patterns.pinned) { export.forget() }
-        .onChange(of: room.indexing.isIndexing) { _, isRunning in
-            export.forget()
-            // A run ends when the screen locks.
-            UIApplication.shared.isIdleTimerDisabled = isRunning
-        }
-        .onDisappear { if !room.indexing.isIndexing { UIApplication.shared.isIdleTimerDisabled = false } }
+        .onChange(of: room.indexing.isIndexing) { export.forget() }
         .onChange(of: room.indexing.choices) {
             export.forget()
             room.followChoices()
@@ -67,6 +61,8 @@ struct PadMapsRoom: View {
         }
         // The map under a run is the patterns' mean, which comes after the file.
         .onChange(of: room.patterns.meanIntensities == nil) { room.indexing.refreshMap() }
+        // Before it a file without a background of its own has no pattern as indexed.
+        .onChange(of: room.patterns.isComputingMean) { if room.step == .index { room.indexing.showPattern() } }
         .onChange(of: room.patterns.processedWith) { if room.step == .index { room.indexing.showPattern() } }
     }
 
