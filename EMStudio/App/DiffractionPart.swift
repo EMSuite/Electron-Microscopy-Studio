@@ -146,12 +146,12 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
     /// The table the strip under the pattern showed in `part` before #1094, which the window selects on its own the first time
     /// (`DiffractionRoomState.offer`): the readout in Calibrate, and in Index and Simulate until there are spots to list
     /// (`hasSpots`: a Simulation document's, or Index's once it answers), then the spots; Powder's peaks; none elsewhere. The readout
-    /// waits for its first ring or spot (`hasMarks`): the bottom area's dot says that a table is new, never over an empty one (#1397).
-    static func openingTable(_ part: DiffractionPart, hasMarks: Bool, hasSpots: Bool) -> DiffractionTable? {
+    /// waits for its first ring or spot (`hasMarks`), the peaks for a phase to list them of (`hasPhase`): the bottom area's dot says that a table is new, never over an empty one (#1397).
+    static func openingTable(_ part: DiffractionPart, hasMarks: Bool, hasSpots: Bool, hasPhase: Bool = true) -> DiffractionTable? {
         switch part {
         case .calibrate: hasMarks ? .readout : nil
         case .index, .crystal, .simulate: hasSpots ? .spots : hasMarks ? .readout : nil
-        case .powder: .peaks
+        case .powder: hasPhase ? .peaks : nil
         case .tiltPlan, .thickness: nil
         }
     }

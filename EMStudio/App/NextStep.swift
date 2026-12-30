@@ -3,8 +3,9 @@
 //  Role: the one line above the picture that says what to do next in the room shown (#1347): the verb to press and what it does, or
 //        why it cannot run yet; once the step has its result, what came out and the step that follows, with a button that goes there.
 //        Every word is on screen, none on hover. What the verb does and what it waits for are the toolbar button's own
-//        (`RoomPrimaryAction`), so the line and the button cannot disagree. No line in a room without a verb, with nothing open, or
-//        while something runs: the toolbar shows the run. EDS keeps its line then, because it fits again after every change.
+//        (`RoomPrimaryAction`), so the line and the button cannot disagree. No line in a room without a verb (but the sum of
+//        an image series has its own, #1382), with nothing open, or while something runs: the toolbar shows the run. EDS keeps its line
+//        then, because it fits again after every change.
 //        A finished step's line is its result's header (#1348): what the numbers cover (the whole scan or a region, `subject`), the
 //        numbers a person came for, and below them every warning in the kit's own words (`warnings`).
 //
@@ -85,15 +86,30 @@ extension AppState {
 
     /// Whether the room shown keeps the line's place, with words in it or not: the step on screen has a verb. A run, a fit or a result
     /// changes the words, never this, so the picture under the line stays where it is (#1397). Only a person changes it, by another step or
-    /// by Frozen phonons, which gives an HRTEM image its verb. In the Image room a simulation that runs lends its Stop to the other steps;
-    /// no line comes with it.
+    /// by Frozen phonons, which gives an HRTEM image its verb. In the Image room a run elsewhere lends its Stop to the other steps; no line
+    /// comes with it. Measure has a line for an image series. The sum of one has its own, which needs no verb: in Measure, and wherever
+    /// there is something to doubt about it (#1382).
     var keepsNextStepPlace: Bool {
+        if madeSumLine(locale: .autoupdatingCurrent) != nil { return true }
         guard RoomPrimaryAction.current(self)?.title != nil else { return false }
-        return navigation.workspaceArea != .image || [.simulate, .particles, .columns].contains(imageRoomStep)
+        guard navigation.workspaceArea == .image else { return true }
+        return switch imageRoomStep {
+        case .simulate, .particles, .columns: true
+        case .measure: openItems.selected?.series != nil
+        case .fft: false
+        }
     }
 
     /// `nextStep` with the numbers of a result in `locale` (the door's have a decimal point).
     func nextStep(locale: Locale) -> NextStep? {
+        guard let line = madeSumLine(locale: locale) else { return roomStep(locale: locale) }
+        if isMeasuringOnImage { return line }
+        guard var step = roomStep(locale: locale) else { return line }
+        step.warnings += line.warnings
+        return step
+    }
+
+    private func roomStep(locale: Locale) -> NextStep? {
         guard let action = RoomPrimaryAction.current(self), let verb = action.title else { return nil }
         if action.isRunning {
             guard navigation.workspaceArea == .edx, !edx.isOpening else { return nil }
@@ -113,6 +129,7 @@ extension AppState {
             switch imageRoomStep {
             case .particles: openItems.selected?.particles.failure
             case .columns: openItems.selected?.columns.failure
+            case .measure: openItems.selected?.series?.failure
             default: nil
             }
         // Stopped by the person is no failure: the verb is what comes next.
@@ -236,6 +253,9 @@ extension AppState {
                                       of: subject, locale: locale)
         case .image, .fft:
             // The steps are jobs of their own, not a sequence, so none is offered as the next.
+            if imagingStep == .measure, let item = openItems.selected, let series = item.series, series.isCurrent, let sum = series.result {
+                return ResultHeader.sum(sum, x: item.session.image?.x, y: item.session.image?.y, locale: locale)
+            }
             if imagingStep == .particles, let report = currentParticles, let image = openItems.selected?.session.image {
                 let scale = ParticleCompute.scale(of: image)
                 // None counted is no result: the line says why, without a tick.
@@ -248,6 +268,17 @@ extension AppState {
             return .done("\(imagingStep.title): \(standing.line)")
         }
     }
+
+    /// The line of a series' sum on screen: how many frames, how far they drifted, and what to doubt; nil where nothing of it is said. A sum
+    /// has no verb of its own in Measure, and what to doubt about it is said in every room that measures on it. Its lengths are the series'
+    /// own, whatever the sum was binned to since.
+    private func madeSumLine(locale: Locale) -> NextStep? {
+        guard [.image, .fft, .diffraction].contains(navigation.workspaceArea), let made = openItems.selected?.made, let sum = made.sum else { return nil }
+        let line = ResultHeader.sum(sum, x: made.edits.original.x, y: made.edits.original.y, locale: locale)
+        return isMeasuringOnImage || !line.warnings.isEmpty ? line : nil
+    }
+
+    private var isMeasuringOnImage: Bool { navigation.workspaceArea == .image && imageRoomStep == .measure }
 
     /// "Index: Al [001] · 22 of 24 spots explained · misfit 0.07 %".
     private func indexText(_ standing: DiffractionStep.Standing, outcome: PatternIndexing.Outcome, locale: Locale) -> String {

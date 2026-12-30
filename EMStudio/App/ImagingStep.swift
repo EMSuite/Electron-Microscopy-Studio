@@ -69,7 +69,7 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
     func mainSections(_ kind: ImageSections.Kind) -> [ImageSections.Section] {
         let list: [ImageSections.Section] = switch self {
         case .simulate: [.microscope, .hrtem, .thermalVibrations, .besideMeasured, .stem]
-        case .measure: [.calibration, .images, .stack, .display, .measure, .lineage]
+        case .measure: [.calibration, .images, .stack, .display, .series, .measure, .edit, .lineage]
         case .particles: [.images, .stack, .particles]
         case .columns: [.images, .stack, .columns]
         case .fft: []
@@ -83,7 +83,8 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
         case .simulate: [.display]
         case .particles: [.particleDetails, .calibration, .display]
         case .columns: [.columnDetails, .calibration, .display]
-        case .measure, .fft: []
+        case .measure: [.seriesDetails, .editDetails]
+        case .fft: []
         }
         return Self.held(list, by: kind)
     }

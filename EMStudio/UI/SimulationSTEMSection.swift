@@ -13,6 +13,7 @@
 import Charts
 import ShellControls
 import ShellInspector
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -20,6 +21,7 @@ import TEMSession
 struct SimulationSTEMSection: View {
     let item: OpenItem
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
 
     private let mradFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
     private let lengthFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...3))
@@ -43,7 +45,7 @@ struct SimulationSTEMSection: View {
         InspectorSection("STEM") {
             InspectorRow("Semiangle") {
                 OptionalNumericField(title: "Convergence semiangle", value: model.settings.semiangleMrad, format: mradFormat, unit: "mrad") { new in
-                    model.changeSettings { $0.semiangleMrad = new }
+                    change(simulation, .changeSemiangle) { $0.semiangleMrad = new }
                 }
                 .help("The probe's convergence semiangle (1 to 60 mrad); 10 for an uncorrected probe, 20 for a corrected one")
                 .accessibilityIdentifier("simulation.stem.semiangle")
@@ -51,11 +53,11 @@ struct SimulationSTEMSection: View {
             InspectorRow("Defocus") {
                 OptionalNumericField(title: "Probe defocus", value: volts.flatMap { try? STEMImage.defocusNM(model.settings, csMM: simulation.multislice.optics.csMM, volts: $0) },
                                      format: lengthFormat, unit: "nm") { new in
-                    model.changeSettings { $0.defocusNM = new }
+                    change(simulation, .changeDefocus) { $0.defocusNM = new }
                 }
                 .help("The probe's defocus, positive is underfocus (abTEM's sign); Scherzer for the optics' Cs until one is typed")
                 .accessibilityIdentifier("simulation.stem.defocus")
-                Button("Scherzer") { model.changeSettings { $0.defocusNM = nil } }
+                Button("Scherzer") { change(simulation, .useScherzerDefocus) { $0.defocusNM = nil } }
                     .help("Sets the probe's defocus to Scherzer defocus for the optics' Cs")
                     .accessibilityIdentifier("simulation.stem.scherzer")
             }
@@ -63,14 +65,14 @@ struct SimulationSTEMSection: View {
                 OptionalNumericField(title: "Scan step", value: model.settings.scanStepAngstrom
                                         ?? volts.flatMap { try? STEMImage.nyquistStep(semiangleMrad: model.settings.semiangleMrad, volts: $0) },
                                      format: lengthFormat, unit: "Å") { new in
-                    model.changeSettings { $0.scanStepAngstrom = new }
+                    change(simulation, .changeScanStep) { $0.scanStepAngstrom = new }
                 }
                 .help("The distance between probe positions; Nyquist for the probe, λ over 4α, until one is typed (0.05 to 2 Å)")
                 .accessibilityIdentifier("simulation.stem.scanStep")
             }
             InspectorRow("Collect to") {
                 OptionalNumericField(title: "Collect to", value: model.settings.collectMrad, format: mradFormat, unit: "mrad") { new in
-                    model.changeSettings { $0.collectMrad = new }
+                    change(simulation, .changeCollectionAngle) { $0.collectMrad = new }
                 }
                 .help("The largest scattering angle the detector collects, in whole mrad; it sets the sampling (20 to 400 mrad)")
                 .accessibilityIdentifier("simulation.stem.collect")
@@ -112,25 +114,36 @@ struct SimulationSTEMSection: View {
         }
         let items = presets + [(nil, .title("Custom", help: "The inner and outer angles typed below"))]
         SegmentedPicker(label: "Detector", items: items,
-                        selection: Binding(get: { model.detector }, set: { model.setDetector($0); appState.refreshSTEMImage(of: simulation) }))
+                        selection: Binding(get: { model.detector }, set: { preset in
+                            detect(simulation, .changeDetector) { $0.setDetector(preset) }
+                        }))
             .accessibilityIdentifier("simulation.stem.detector")
         InspectorRow("Inner") {
             OptionalNumericField(title: "Inner angle", value: model.band.inner, format: mradFormat, unit: "mrad") { new in
-                model.setBand(STEMBand(inner: new, outer: model.band.outer))
-                appState.refreshSTEMImage(of: simulation)
+                detect(simulation, .changeDetectorBand) { $0.setBand(STEMBand(inner: new, outer: $0.band.outer)) }
             }
             .help("The band's inner angle, on a whole ring (1 mrad); moved after the run, the image is summed again with no new run")
             .accessibilityIdentifier("simulation.stem.inner")
         }
         InspectorRow("Outer") {
             OptionalNumericField(title: "Outer angle", value: model.band.outer, format: mradFormat, unit: "mrad") { new in
-                model.setBand(STEMBand(inner: model.band.inner, outer: new))
-                appState.refreshSTEMImage(of: simulation)
+                detect(simulation, .changeDetectorBand) { $0.setBand(STEMBand(inner: $0.band.inner, outer: new)) }
             }
             .help("The band's outer angle, on a whole ring, at most the collection angle")
             .accessibilityIdentifier("simulation.stem.outer")
         }
         if let refusal = model.bandRefusal { InspectorWarning(refusal).accessibilityIdentifier("simulation.stem.bandRefusal") }
+    }
+
+    /// One typed setting, as one step; the run it replaces is made by Simulate.
+    private func change(_ simulation: OpenItem, _ name: UndoName, _ edit: (inout STEMSettings) -> Void) {
+        simulation.stem.steps.perform(name, in: undoManager) { $0.changeSettings(edit) }
+    }
+
+    /// Another detector on the same run, as one step: the image is summed again.
+    private func detect(_ simulation: OpenItem, _ name: UndoName, _ edit: (STEMModel) -> Void) {
+        simulation.stem.steps.perform(name, in: undoManager, edit)
+        appState.refreshSTEMImage(of: simulation)
     }
 
     private func helpText(_ d: STEMDetector) -> String {

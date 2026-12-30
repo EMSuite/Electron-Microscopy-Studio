@@ -8,7 +8,7 @@
 //  `hostWindow` (`ExportPanels`).
 //
 
-import AppKit
+import SwiftUI
 import TEMCore
 
 @MainActor
@@ -22,10 +22,10 @@ enum LinkedFilePanels {
     /// as for a refused action).
     static func locate(_ link: LinkedFile, appState: AppState) async -> URL? {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.refuse(ExportPanels.windowIsAsking)
             return nil
         }
-        let panel = NSOpenPanel()
+        let panel = OpenPanel()
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false

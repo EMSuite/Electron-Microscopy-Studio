@@ -28,8 +28,8 @@ nonisolated final class RoomExportListTests: XCTestCase {
     func testWhatEachRoomLists() {
         XCTAssertEqual(titles(.image, .figure), ["Export Figure…"])
         XCTAssertEqual(titles(.image, .table), ["Export Profile…", "Export Particles CSV…", "Export Atom Columns CSV…",
-                                                "Export Column Distances CSV…", "Export Column Strain CSV…", "Export Results…"])
-        XCTAssertEqual(titles(.image, .data), ["Export HyperSpy File…", "Export Methods Record…"])
+                                                "Export Column Distances CSV…", "Export Column Strain CSV…", "Export Drift CSV…", "Export Results…"])
+        XCTAssertEqual(titles(.image, .data), ["Export TIFF…", "Export HyperSpy File…", "Export Methods Record…"])
         XCTAssertEqual(titles(.diffraction, .table), ["Export Readout CSV…", "Export Spots CSV…", "Export Tilt List CSV…", "Export Powder CSV…", "Export Results…"])
         XCTAssertEqual(titles(.diffraction, .data), ["Export Powder XY…", "Save Phase as CIF…", "Export HyperSpy File…", "Export Methods Record…"])
         XCTAssertEqual(titles(.fft, .figure) + titles(.fft, .table), ["Export Transform…", "Export Radial Profile…", "Export Spots…", "Export Results…"])

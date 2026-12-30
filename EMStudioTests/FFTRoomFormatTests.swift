@@ -1,6 +1,6 @@
 //
 //  FFTRoomFormatTests.swift
-//  Pins what the FFT room's inspector READS as (`FFTRoomFormat`, EMStudio/UI/FFTRoomFormat.swift):
+//  Pins what the FFT room's inspector READS as (`FFTRoomFormat`, Sources/TEMSession/FFTRoomFormat.swift):
 //  what is transformed, the typed Left/Top/Size, Δq and the Nyquist frequency,
 //  a spot's d and |q| in the shown units with the design's refusals, notes and accuracy rule, the radial chart's bins and
 //  its readout (an interval of |q|, never a d), the mask count, the filters' seven parameters against the core's own ranges,
@@ -245,6 +245,10 @@ nonisolated final class FFTRoomFormatTests: XCTestCase {
             "Not measured: the click is outside the spectrum.",
             "Not measured: one of the spots is at the zero frequency.",      // the kit's angle between two spots; the room never asks
         ])
+        // On iPad nobody clicks. Red under: the click left standing.
+        XCTAssertEqual(FFTRoomFormat.touchRefusal(.nearDC), "Not measured: the peak nearest your touch is within 3 bins of the centre.")
+        XCTAssertEqual(FFTRoomFormat.touchRefusal(.outside(row: 5, col: 6)), "Not measured: your touch is outside the spectrum.")
+        XCTAssertFalse(failures.map(FFTRoomFormat.touchRefusal).contains { $0.contains("click") })
     }
 
     /// VoiceOver hears the number first, "px" as pixels, "px⁻¹" as per pixel, and a refusal and a measuring spot by their words.

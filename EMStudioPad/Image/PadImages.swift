@@ -19,7 +19,7 @@ import TEMSession
 
 @Observable
 final class PadImages {
-    /// Keeps the atom columns, the marks and the hand scale of each image (#1378).
+    /// Keeps the work on each image, its marks and its hand scale (#1378).
     let work: WorkKeeping
     let items = OpenItems(frameReader: ImageFileReading.readFrame(_:_:), reader: ImageFileReading.read(_:))
     var tool = PadImageTool.pan {
@@ -29,6 +29,7 @@ final class PadImages {
             if oldValue != tool { lastTools.removeAll { $0 == oldValue }; lastTools.insert(oldValue, at: 0) }
         }
     }
+    /// What is done with the image on screen.
     var step = PadImageStep.measure {
         didSet {
             guard oldValue != step else { return }
@@ -51,6 +52,8 @@ final class PadImages {
     /// The window's undo manager, handed in by the room's view.
     @ObservationIgnored weak var undoManager: UndoManager?
     let undo = UndoAvailability()
+    /// Set by the window: brings this room on screen.
+    @ObservationIgnored var comeForward: () -> Void = {}
     /// Why an image that was open could not be shown again.
     var failure: Failure?
 
@@ -88,12 +91,14 @@ final class PadImages {
         items.onStep = { [weak self] item, model, outcome in
             guard let self, outcome.ran, model == .columns else { return }
             show(item.id)
+            comeForward()
             step = .columns
         }
     }
 
-    /// Whether any image has come on screen: until then the window shows the library, with the row of the file on its way.
-    var hasPicture: Bool { items.items.contains { $0.presentation.canvas != nil } }
+    /// Whether any image has been read: until then the window shows the library, with the row of the file on its way. One whose pixels were given
+    /// up for memory still counts: it is read again when it is shown.
+    var hasPicture: Bool { items.items.contains { $0.summary != nil } }
 
     /// The image on screen; nil before one is open or while the first is read.
     var page: PadImagePage? {
@@ -144,11 +149,20 @@ final class PadImages {
         page?.hold(tool)
     }
 
+    /// Deletes the marks kept for the file of `item` that do not fit its picture.
+    func deleteKeptMarks(of item: OpenItem) {
+        failure = nil
+        guard let why = work.deleteKeptMarks(of: item) else { return }
+        failure = Failure("The marks kept for \(item.url.lastPathComponent) could not be deleted")
+        failure?.reason = why
+    }
+
     /// Closes the image: its pixels, its marks, its undo and the access to its file go.
     func close(_ item: OpenItem) {
         failure = nil
         scaleEntry = nil
         pages.removeValue(forKey: item.id)?.forgetSteps()
+        item.fft.steps.forget()
         undo.refresh()
         items.close(item.id)
         items.restoreSelected()
@@ -200,22 +214,9 @@ nonisolated enum PadImageStep: String, CaseIterable {
 
     var disabledReason: String? {
         switch self {
-        case .measure, .columns: nil
-        case .particles, .fft: "Not on iPad yet."
+        case .measure, .columns, .fft: nil
+        case .particles: "Not on iPad yet."
         }
-    }
-}
-
-/// The tool strip's tools: those of the step in front.
-nonisolated enum PadRoomTool: Hashable {
-    case image(PadImageTool), column(PadColumnTool)
-}
-
-extension PictureTool {
-    /// The same tool in a strip that names its tools another way.
-    func named<Other: Hashable>(_ id: Other) -> PictureTool<Other> {
-        PictureTool<Other>(id: id, title: title, systemImage: systemImage, name: name, instruction: instruction, shortcut: shortcut,
-                           disabledReason: disabledReason, accessibilityIdentifier: accessibilityIdentifier)
     }
 }
 

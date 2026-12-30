@@ -12,7 +12,8 @@ import XCTest
 nonisolated final class PixelOwnershipTests: XCTestCase {
 
     /// The types that hold a file's data (an image, its display canvas, a pixel or sample array).
-    static let heldTypes = ["CalibratedImage", "CanvasPixels", "SpectrumImage", "[Float]", "[Double]", "[UInt8]", "[UInt16]"]
+    static let heldTypes = ["CalibratedImage", "CanvasPixels", "SpectrumImage", "[Float]", "[Double]", "[UInt8]", "[UInt16]",
+                             "DriftSumModel", "ImageEditModel"]
 
     /// Views allowed to store one, each with its reason.
     static let allowed: [String: String] = [

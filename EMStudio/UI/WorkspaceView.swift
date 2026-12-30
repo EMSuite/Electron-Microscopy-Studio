@@ -41,9 +41,11 @@ struct WorkspaceView: View {
             run: { runSlot },
             glance: { glanceSlot })
             .modifier(ResultsTrayHost())
-            // Over the whole column, above the status line: over the canvas alone it was gone while a table fills the column.
+            // Over the whole column: over the canvas alone it was gone while a table fills the column. At its head, because a picture has its
+            // scale bar, zoom buttons and colour key at its foot; clear of the next step's line and the pane's header under it.
+            // (A stopped Index's count under that header is the one line it touches, until it is closed.)
             .problemPanel(Binding(get: { appState.panelProblem }, set: { if $0 == nil { appState.errorMessage = nil } }),
-                          bottomInset: LayoutPolicy.statusStripHeight, actions: appState.problemActions)
+                          topInset: LayoutPolicy.steadyRowHeight + 8 + LayoutPolicy.paneHeaderHeight, actions: appState.problemActions)
             .onChange(of: processTabs.map(\.id), initial: true) { _, tabs in appState.resultsTray.tabs = tabs }
             // The SEM rows of the EDS room (SEM conditions, exspy's line windows) follow the EDS room's file, and an SEM spectrum gets its
             // elements picked in the room so the room's own Quantify serves it (D-SEM-107). The load hangs here, on a view that is always
@@ -80,7 +82,7 @@ struct WorkspaceView: View {
     /// image; none elsewhere. The window selects each once it has something to show (`ImageTableOffers`).
     private var imageTabs: [ProcessTab] {
         guard appState.navigation.workspaceArea == .image, appState.openItems.selected?.session.image != nil else { return [] }
-        return ImageTable.allCases.map { table in
+        return (appState.openItems.selected.map(ImageTable.shown) ?? []).map { table in
             ProcessTab(id: table.paneID, title: table.title, systemImage: table.systemImage) {
                 ImageTablePane(table: table)
             }

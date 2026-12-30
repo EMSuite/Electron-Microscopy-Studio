@@ -44,8 +44,7 @@ struct IndexingRoomSettings: View {
             IndexingSimulationSection(session: session)
             IndexingMapsSection(session: session)
         } else {
-            ContentUnavailableView("No EBSD dataset open", systemImage: "scope",
-                                   description: Text("Open an h5ebsd pattern file to index its scan. Its controls appear here."))
+            InspectorPlaceholder(EmptyRoom.indexing.settings)
         }
     }
 }
@@ -685,8 +684,7 @@ struct IndexingRoomInfo: View {
                 }
             }
         } else {
-            ContentUnavailableView("No EBSD dataset open", systemImage: "scope",
-                                   description: Text("The file and the indexing run appear here."))
+            InspectorPlaceholder(EmptyRoom.indexing.info)
         }
     }
 

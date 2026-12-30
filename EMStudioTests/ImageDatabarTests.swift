@@ -139,8 +139,12 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         await item.setKeepsDatabar(true)?.value
         let image = try XCTUnwrap(item.session.image)
         XCTAssertNil(item.databarRefusal)
-        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 170), ImagePoint(x: 60, y: 170)]), on: image)
+        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 20)]), on: image)
+        XCTAssertEqual(item.marksOnDatabar, [])
+        let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 170), ImagePoint(x: 60, y: 170)])
+        item.measurements.add(mark, on: image)
         XCTAssertNotNil(item.databarRefusal)
+        XCTAssertEqual(item.marksOnDatabar, [mark.id], "only this one has to go")
     }
 
     /// A databar at the top moves the picture down when it is put back: the marks and the region stay on their pixels, and the marks

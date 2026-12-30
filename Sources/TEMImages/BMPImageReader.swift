@@ -8,7 +8,7 @@
 //        THE TEXT FILE BESIDE A PICTURE (`SEMTextFile`): the same name with `.txt`. A TIFF from these SEMs has one too, so the TIFF
 //        reader asks for it as well; a scale the picture's own file states is never replaced (FormatoKit's `SEMSidecar.calibrated`).
 //        On the Mac the sandbox grants it as a related item (`RelatedFileAccess`). iPadOS gives the app the picked file alone, so there
-//        the scale is read only where the app may read the folder.
+//        the scale is read only where the app may read the folder, and else the room says where it may be (`closed(beside:)`, #1460).
 //
 
 import Foundation
@@ -44,5 +44,26 @@ package nonisolated enum SEMTextFile {
     static func calibrated(_ image: TIFFAppImage.StoredImage, path: String) -> TIFFAppImage.StoredImage {
         guard image.x == nil, image.y == nil, let file = beside(path: path) else { return image }
         return file.calibrated(image)
+    }
+
+    /// The name of the text file beside `picture` when the system does not let the app read it; nil when it opens, when there is none, and for a
+    /// picture of another kind. The refusal does not tell whether the file is there: an iPad hides what lies beside a picked file.
+    /// `openError` is a test's stand-in for the system's answer.
+    package static func closed(beside picture: URL, openError: (String) -> Int32 = SEMTextFile.openError) -> String? {
+        let ext = picture.pathExtension
+        guard (BMPImageReader.extensions + ["tif", "tiff"]).contains(ext.lowercased()) else { return nil }
+        let stem = picture.deletingPathExtension()
+        let names = ext == ext.uppercased() ? ["TXT", "txt"] : ["txt", "TXT"]
+        let answers = names.map { stem.appendingPathExtension($0) }.map { (file: $0, error: openError($0.path)) }
+        guard !answers.contains(where: { $0.error == 0 }) else { return nil }
+        return answers.first { $0.error == EPERM || $0.error == EACCES }.map { formatoDisplayFileName($0.file.path) }
+    }
+
+    /// 0 when the file opens for reading, else `errno`.
+    package static func openError(_ path: String) -> Int32 {
+        let file = open(path, O_RDONLY | O_NONBLOCK)
+        guard file >= 0 else { return errno }
+        close(file)
+        return 0
     }
 }

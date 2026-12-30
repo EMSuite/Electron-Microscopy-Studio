@@ -40,7 +40,7 @@ nonisolated final class PadDistanceTests: XCTestCase {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "zenodo-10609594 is not in the data folder ($MACEM_DATA)")
         let mac = try AppState.decode(URL(fileURLWithPath: path)).0
         let line = ImageMark(kind: .distance, points: [CGPoint(x: 76.76, y: 98.34), CGPoint(x: 179.24, y: 165.75)].map(PictureCorner.imagePoint))
-        XCTAssertEqual(MarkFormat.value(line, x: mac.x, y: mac.y, locale: Locale(identifier: "de_DE")), "5,509 nm \u{00B7} 122,7 px")
+        XCTAssertEqual(MarkFormat.value(line, x: mac.x, y: mac.y, locale: Locale(identifier: "de_DE")), "5,51 nm \u{00B7} 122,7 px")
     }
 
     /// Red under: a peak lost where a long profile is thinned for the chart, a sample out of order, or a short profile thinned at all.
@@ -54,5 +54,21 @@ nonisolated final class PadDistanceTests: XCTestCase {
         XCTAssertEqual([kept.first, kept.last], [0, 19_432])
         XCTAssertEqual(kept, Array(Set(kept)).sorted())
         XCTAssertEqual(MarkFormat.chartedSamples([1, 2, 3], columns: 600), [0, 1, 2])
+    }
+
+    /// Pixels without a value. Red before: `<` is never true for one, so it stood for the lowest and the highest of its stretch and the
+    /// peak beside it was gone, or it was left out and the curve ran on across the gap.
+    func testAPixelWithoutAValueHidesNoPeakAndStaysAGap() {
+        var values = Array(repeating: 100.0, count: 12_000)
+        values[5000] = .nan
+        values[5004] = 9000
+        for i in 7001...7009 { values[i] = .nan }
+        let kept = MarkFormat.chartedSamples(values, columns: 600)
+        XCTAssertTrue(kept.contains(5000) && kept.contains(5004), "the gap and the peak in one stretch of 20")
+        XCTAssertTrue(kept.contains { (7001...7009).contains($0) }, "a gap of nine")
+        XCTAssertLessThanOrEqual(kept.count, 1204)
+        XCTAssertEqual(kept, Array(Set(kept)).sorted())
+        let none = MarkFormat.chartedSamples(Array(repeating: .nan, count: 5000), columns: 600)
+        XCTAssertEqual(none.count, 601, "one a stretch, and the end")
     }
 }

@@ -1,4 +1,5 @@
 // Adapted from mac4DSTEM (mac4DSTEM/App/mac4DSTEMApp.swift).
+#if os(macOS)
 import ShellHelp
 import ShellLayout
 import TEMCore
@@ -8,41 +9,6 @@ import AppKit
 import TEMSession
 import ShellEDXModel
 import ShellSpectroscopy
-
-/// Finder integration stays in App/; the window and its controls stay SwiftUI.
-@MainActor enum DatasetLocationActions {
-    static func reveal(url: URL) {
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-}
-
-private struct FocusedAppStateKey: FocusedValueKey {
-    typealias Value = AppState
-}
-
-extension FocusedValues {
-    var appState: AppState? {
-        get { self[FocusedAppStateKey.self] }
-        set { self[FocusedAppStateKey.self] = newValue }
-    }
-}
-
-/// The focused image window's own close (`DismissWindowAction` called in that window): with several windows, File > Close Window
-/// closes the one in front, which a dismiss by the scene's id does not name.
-struct CloseWindowAction {
-    let close: @MainActor () -> Void
-}
-
-private struct FocusedCloseWindowKey: FocusedValueKey {
-    typealias Value = CloseWindowAction
-}
-
-extension FocusedValues {
-    var closeImageWindow: CloseWindowAction? {
-        get { self[FocusedCloseWindowKey.self] }
-        set { self[FocusedCloseWindowKey.self] = newValue }
-    }
-}
 
 /// A window, one of several (one file per window, 2026-11-10, as mac4DSTEM's dataset windows): each has its own `AppState`, made on
 /// the first read in `body` and never again (`LazyAppState`). The app knows its windows through `AppWindows`: which is in front (a
@@ -131,13 +97,7 @@ private struct ImageWindow: View {
             .onChange(of: menuRelay.requestCount) {
                 if let action = menuRelay.take() { MenuActionRelay.run(action, in: appState) }
             }
-            // A close of files with unsaved marks waits for the answer (`AppState.requestClose`), asked as a sheet here.
-            .onChange(of: appState.closeRequest) { _, request in
-                if let request { SessionPanels.askToClose(request, appState: appState) }
-            }
-            .onChange(of: appState.roomCloseRequest) { _, request in
-                if let request { SessionPanels.askToCloseRoom(request, appState: appState) }
-            }
+            .asksBeforeClosing(appState)
             // File > Reopen Last Session's record follows what the window holds: a file opened or closed, a room's document read in or
             // closed, the selection and the room (`AppState.recordLastSession`, which saves only a changed record).
             .onChange(of: appState.lastSessionState) { appState.recordLastSession() }
@@ -466,3 +426,4 @@ struct EMStudioApp: App {
         HowToCiteWindow(windows: windows)
     }
 }
+#endif

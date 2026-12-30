@@ -274,6 +274,12 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
 
 /// The contrast window the shader takes: fractions of the canvas's raw range, since the canvas is normalised over it.
 package nonisolated enum DisplayWindow {
+    /// The raw value at `fraction` of the data's range, never outside it: a histogram's handle is dragged past the chart's end as easily as to
+    /// it, and an edge below the lowest value the file holds would dim the picture with nothing on the chart to show why.
+    package static func edge(at fraction: Float, from minimum: Float, to maximum: Float) -> Float {
+        min(max(minimum + fraction * (maximum - minimum), minimum), maximum)
+    }
+
     /// `low…high` (raw values; nil is the full range) as fractions of `rawRange`, low < high. The fractions are not held to 0…1
     /// (#1218): a window pinned on another frame of a stack may lie beside this frame's range or reach past it, and the frame is then
     /// drawn on that window (dark, bright or flat, as it is), never stretched over its own range. The shader clamps the value it

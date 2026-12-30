@@ -254,18 +254,17 @@ enum FFTSpectrumLayout {
                                             boxWidth: box.width, zoom: zoom), unit.label)
     }
 
-    /// Whether the scale bar stands in the top corner: while a marked spot lies under it in the bottom one and none up there. Judged on the
-    /// whole transform, so the bar keeps its corner while the picture is zoomed and moved.
-    static func barIsAtTop(spots: [FFTSpot], spectrum: FFTSpectrumProduct, in size: CGSize) -> Bool {
+    /// The corner the scale bar stands in: the first without a marked spot under it, the bottom one where every corner has some. Judged on
+    /// the whole transform, so the bar keeps its corner while the picture is zoomed and moved.
+    static func barCorner(spots: [FFTSpot], spectrum: FFTSpectrumProduct, in size: CGSize) -> PicturePlates.Corner {
         let (box, geometry) = place(spectrum, in: size, zoom: 1, offset: .zero), bar = bar(for: spectrum, box: box, zoom: 1)
         let points = FFTSpotMarkers.markers(spots, spectrum: spectrum.key, selection: nil, in: geometry).map(\.point)
         // The widest ring with its line.
         let reach = CGFloat(SpotNumberPlacement.largestRadius) + PictureLook.selectedMarkWidth
-        func isCovered(isAtTop: Bool) -> Bool {
-            let plate = PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, isAtTop: isAtTop)
-            return points.contains { plate.insetBy(dx: -reach, dy: -reach).contains($0) }
-        }
-        return isCovered(isAtTop: false) && !isCovered(isAtTop: true)
+        return PicturePlates.Corner.allCases.first { corner in
+            let plate = PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, at: corner).insetBy(dx: -reach, dy: -reach)
+            return !points.contains { plate.contains($0) }
+        } ?? .bottomLeading
     }
 
     /// The length `ScaleBar` aims its bar at, in points (`ScaleBar.targetPoints`; the bar's number is the 1-2-5 value
@@ -533,8 +532,8 @@ struct FFTSpectrumImagePane: View {
         let spectrum = analysis.spectrum
         let failure = analysis.spectrumFailure
         let isUpdating = FFTPaneFormat.isUpdating(hasSpectrum: spectrum != nil, isCurrent: analysis.isSpectrumCurrent)
-        // The frame's panel (`CentrePanel`): its header is "FFT", what it is of in the readout slot and "Updating…" with its
-        // spinner at the right.
+        // The frame's panel (`CentrePanel`): its header is "FFT" and, at the right, what it is of, with "Updating…" and its spinner before
+        // the words. After them the place it keeps while nothing updates held the words off the edge.
         CentrePanel(title: "FFT") {
             GeometryReader { geometry in
                 Group {
@@ -546,10 +545,12 @@ struct FFTSpectrumImagePane: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        } controls: {
-            headerIndicator(isUpdating)
         } readout: {
-            subjectText(spectrum.map { FFTPaneFormat.subject(crop: $0.key.crop, width: $0.width, height: $0.height) })
+            HStack(spacing: 8) {
+                headerIndicator(isUpdating)
+                subjectText(spectrum.map { FFTPaneFormat.subject(crop: $0.key.crop, width: $0.width, height: $0.height) })
+                    .layoutPriority(1)
+            }
         }
         .modifier(FFTPanePress(pane: .spectrum, keyPane: $keyPane))
         // View > Zoom acts on the pane pressed last, this one until a pane is pressed, and only on a spectrum that is drawn.
@@ -576,9 +577,8 @@ struct FFTSpectrumImagePane: View {
 
     // MARK: Header
 
-    /// The header's right end: "Updating…" and its spinner, or the spinner alone when the words do not fit. The indicator
-    /// keeps its place when it is not shown (opacity, not `if`), so the header never reflows as a result lands. What the
-    /// spectrum is of is the readout (`subjectText`), which gives way first (`CentrePanel`).
+    /// "Updating…" and its spinner, or the spinner alone where the header has no room for the word beside what the spectrum is of
+    /// (`subjectText`). The indicator keeps its place when it is not shown (opacity, not `if`), so the header never reflows as a result lands.
     private func headerIndicator(_ isUpdating: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
             indicator(isUpdating, withWords: true)
@@ -626,7 +626,7 @@ struct FFTSpectrumImagePane: View {
         let window = FFTSpectrumLayout.window(low: analysis.spectrumWindowLow, high: analysis.spectrumWindowHigh,
                                               spectrum: spectrum)
         let bar = FFTSpectrumLayout.bar(for: spectrum, box: box, zoom: zp.drawZoom)
-        let barIsAtTop = FFTSpectrumLayout.barIsAtTop(spots: analysis.spots, spectrum: spectrum, in: size)
+        let barCorner = FFTSpectrumLayout.barCorner(spots: analysis.spots, spectrum: spectrum, in: size)
         let canvas = spectrum.canvas
         return ZStack {
             // The picture is drawn BEHIND this layer by the shader (pane-sized and untransformed, as `ImagePane`); the
@@ -647,19 +647,20 @@ struct FFTSpectrumImagePane: View {
                 }
                 .overlay {
                     FFTSpectrumMarks(analysis: analysis, spectrum: spectrum, geometry: geometry,
-                                     bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, isAtTop: barIsAtTop))
+                                     bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, at: barCorner))
                 }
                 .clipped()
                 .contentShape(Rectangle())
                 .border(.separator)
                 .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, spectrum: spectrum, geometry: geometry) })
                 .zoomPanWheel(zoomModel, box: box)
+                .zoomKeepsScale(zoomModel, box: box)
                 // Simultaneous, so ZoomPan's drag (its 10 pt threshold) still pans.
                 .simultaneousGesture(SpatialTapGesture().onEnded { click(at: $0.location, spectrum: spectrum, geometry: geometry) })
                 .contextMenu { Button("Reset Zoom") { resetZoom() } }
 
             PaneFooter {
-                if !barIsAtTop { FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label) }
+                if barCorner == .bottomLeading { FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label) }
             } trailing: {
                 HStack(alignment: .bottom, spacing: 8) {
                     PictureZoomBadge(zoom: zp.drawZoom,
@@ -667,15 +668,14 @@ struct FFTSpectrumImagePane: View {
                     FFTRefusalNote(analysis: analysis)
                 }
             }
-            if barIsAtTop {
+            if barCorner != .bottomLeading {
                 FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label)
                     .padding(PicturePlates.footerMargin)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: barCorner.alignment)
                     .allowsHitTesting(false)
             }
         }
         .frame(width: box.width, height: box.height)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .fftPaneAccessibility(
             label: "Fourier transform",
             value: FFTPaneFormat.spokenSubject(crop: spectrum.key.crop, width: spectrum.width, height: spectrum.height)
@@ -683,6 +683,7 @@ struct FFTSpectrumImagePane: View {
             identifier: "fft.spectrumPane")
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         .pictureZoomControl(zoomModel)
     }
 

@@ -79,7 +79,8 @@ struct ImagePane: View {
     static let blankImage = CalibratedImage(width: 1, height: 1, pixels: [0], x: nil, y: nil, fileName: "", source: "", voltage: nil)
     static let blankCanvas = CanvasPixels(width: 1, height: 1, normalized: [0], contentVersion: 0, rawRange: nil)
 
-    var body: some View {
+    /// The header and the picture with its tools, on the pictures' ground.
+    private var picturePane: some View {
         VStack(spacing: 6) {
             header
             GeometryReader { geometry in
@@ -95,7 +96,7 @@ struct ImagePane: View {
                         DatabarStrip(strip: strip)
                             .frame(width: split.strip.width, height: split.strip.height)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
                 } else {
                     content(in: geometry.size)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -104,10 +105,19 @@ struct ImagePane: View {
             }
             // The tools stand beside the picture, never on it (#1346). Their keys are the Image menu's, so the strip answers none.
             .modifier(ImagePaneTools(measuring: toolInHand, columns: appState.columnsTakePresses ? item.columns : nil))
-            // A Simulation document's HRTEM image: its transfer function in a strip under the picture (#921); nothing for another image.
-            HRTEMTransferStrip(item: item)
         }
         .padding(8)
+        .clipped()
+        .background(PictureStage(), ignoresSafeAreaEdges: [])
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            picturePane
+            // A Simulation document's HRTEM image: its transfer function in a strip under the picture (#921), on the window's ground as
+            // every chart; nothing for another image.
+            HRTEMTransferStrip(item: item)
+        }
         .clipped()
         // The one keyed container of the room: Delete, ⌘C, Escape, Edit > Copy / Delete, a stack's frame keys and the mark cursor's
         // ⌥-arrows and Return (`PaneKeys.swift`). Escape drops an unfinished angle and a point the cursor holds.
@@ -376,6 +386,15 @@ struct ImagePane: View {
                 }
             }
             .overlay {
+                // The Edit section's Crop: the drag that draws the rectangle and its outline, above the marks (#1382).
+                if appState.imageRoomStep == .measure, appState.imageRoomTools.crop.isOn(item) {
+                    CropOverlay(crop: appState.imageRoomTools.crop,
+                                geometry: MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
+                                                                                        zoom: zp.drawZoom, offset: zp.effectiveOffset),
+                                                       imageWidth: canvas.width, imageHeight: canvas.height))
+                }
+            }
+            .overlay {
                 // The cursor, for the eyes, once a key or an action has moved it (and a point it holds), while a tool is chosen.
                 if appState.measuringTool.markKind != nil, markCursor.shown || markCursor.first != nil {
                     let geometry = MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
@@ -403,6 +422,7 @@ struct ImagePane: View {
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, box: box) })
             .zoomPanWheel(zoomModel, box: box)
             .zoomCommandTarget(zoomModel, isTarget: true)
+            .zoomKeepsScale(zoomModel, box: box)
 
             PaneFooter {
                 // Hidden, never re-measured: the toggle removes the bar only (the calibration stays in the
@@ -421,8 +441,6 @@ struct ImagePane: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        // Centred, as Preview centres a photo (mac4DSTEM measured top-pinning to leave dead space below).
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("image.view")
         .accessibilityLabel("Image")
@@ -431,6 +449,8 @@ struct ImagePane: View {
         // While a tool is chosen the hint also names the element whose actions set the points (the twin).
         .accessibilityHint(MarkCursor.paneHint(ZoomPan.accessibilityHint, kind: appState.measuringTool.markKind))
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        // From the top of the pane: a bar or a table that opens under the picture takes the free space there and moves nothing (#1397).
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
     }
 }
 

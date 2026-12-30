@@ -185,6 +185,9 @@ package nonisolated enum DemoDocuments {
     package static func stemURL(of simulation: URL) -> URL { URL(fileURLWithPath: "/macTEM-demo/STEM of " + simulation.lastPathComponent) }
     package static func isSTEM(_ url: URL) -> Bool { url.path.hasPrefix("/macTEM-demo/STEM of ") }
 
+    /// An image the app made from an open one (`MadeImage`), by its name: a marker, as the demos' are; no file is there.
+    package static func madeURL(_ name: String) -> URL { URL(fileURLWithPath: "/macTEM-demo/made").appendingPathComponent(name) }
+
     /// A simulated document of any kind (a Simulation, or its HRTEM, CBED or STEM result): nothing measured, so nothing to
     /// calibrate (#1149).
     package static func isSimulated(_ url: URL) -> Bool { isSimulation(url) || isHRTEM(url) || isCBED(url) || isSTEM(url) }
@@ -211,11 +214,11 @@ package nonisolated enum DemoDocuments {
 
     /// What a STEM item holds before its first positions land: the HRTEM placeholder's 64 pixels, its note saying whether a run is
     /// going. Show STEM Image does not start one (a scan takes minutes), so before Simulate it says so instead of "computing" (#1022).
-    package static func stemPlaceholder(name: String, computing: Bool) -> CalibratedImage {
+    package static func stemPlaceholder(name: String, computing: Bool, note: String? = nil) -> CalibratedImage {
         let axis = AxisCalibration(scale: 0.05, unit: "nm")
         return CalibratedImage(width: 64, height: 64, stored: .uint8([UInt8](repeating: 0, count: 64 * 64)), x: axis, y: axis,
                                fileName: name, source: "simulation", voltage: nil,
-                               notes: ["simulated image, no measured data", computing ? "computing" : stemNotComputedNote])
+                               notes: ["simulated image, no measured data", note ?? (computing ? "computing" : stemNotComputedNote)])
     }
 
     /// The STEM placeholder's note before a run (#1022).
@@ -234,6 +237,15 @@ package nonisolated enum DemoDocuments {
         guard (writtenFolders + olderWrittenFolders).contains(folder.lastPathComponent) else { return false }
         let tmp = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
         return folder.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.pathComponents == tmp
+    }
+
+    /// Whether `url` is a demo of any kind: made in memory, written to the temporary folder, or shipped in the app. None keeps work done on it
+    /// (#1378): a tutorial, and an agent's reference measurement, starts the same way each time.
+    package static func isAnyDemo(_ url: URL) -> Bool {
+        if isDemo(url) || isWrittenDemo(url) { return true }
+        guard let resources = Bundle.main.resourceURL else { return false }
+        let shipped = resources.appendingPathComponent("DemoData").resolvingSymlinksInPath().standardizedFileURL.path
+        return url.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(shipped + "/")
     }
 
     // MARK: Shipped demo data
@@ -439,6 +451,65 @@ package nonisolated enum DemoDocuments {
         try writeStackTIFF(to: url, frames: 1, width: side, height: side) { _, x, y in
             UInt16(1000 + (x + y) % 2048 + ((x % 16 < 4) != (y % 16 < 4) ? 800 : 0))
         }
+        return url
+    }
+
+    /// The head of a DigitalMicrograph 4 file and nothing after it (`--demo-damaged-file`): what a copy that broke off leaves.
+    package static func damagedFile() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(writtenFolders[0])
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("damaged.dm4")
+        // Version 4, a length of 8, little-endian; then a root group cut off after its first two bytes.
+        try Data([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 1, 1, 0]).write(to: url, options: .atomic)
+        return url
+    }
+
+    /// An EDAX map of `rows` x 2000 points (`--demo-large-map`): enough lines that reading them takes seconds, so a journey can press Stop.
+    /// Written off the main actor, a row at a time, under another name until it is whole; kept, and not written again.
+    @concurrent
+    package static func largeMapFile(rows: Int) async throws -> URL {
+        let columns = 2000
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(writtenFolders[0])
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(rows == 1000 ? "large-scan.ang" : "large-scan \(rows) rows.ang")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        let part = dir.appendingPathComponent("large-scan-\(UUID().uuidString).part")
+        defer { try? FileManager.default.removeItem(at: part) }
+        let head = """
+        # TEM_PIXperUM 1.000000
+        # x-star 0.5
+        # y-star 0.5
+        # z-star 0.5
+        # WorkingDistance 15.0
+        #
+        # Phase 1
+        # MaterialName Iron
+        # Formula Fe
+        # Info
+        # Symmetry 43
+        # LatticeConstants 2.870 2.870 2.870 90.000 90.000 90.000
+        # NumberFamilies 0
+        #
+        # GRID: SqrGrid
+        # XSTEP: 0.100000
+        # YSTEP: 0.100000
+        # NCOLS_ODD: \(columns)
+        # NCOLS_EVEN: \(columns)
+        # NROWS: \(rows)
+        #
+
+        """
+        try Data(head.utf8).write(to: part)
+        let handle = try FileHandle(forWritingTo: part)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        let starts = (0..<columns).map { "  1.00000   0.50000   2.00000  \(Double($0) / 10)  " }
+        for row in 0..<rows {
+            let end = "\(Double(row) / 10)  100.0  0.900  1  1  0.500\n"
+            try handle.write(contentsOf: Data(starts.map { $0 + end }.joined().utf8))
+        }
+        // Another launch may have been quicker: its file is the same.
+        do { try FileManager.default.moveItem(at: part, to: url) } catch CocoaError.fileWriteFileExists {}
         return url
     }
 

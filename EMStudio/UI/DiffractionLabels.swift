@@ -198,15 +198,29 @@ nonisolated enum PicturePlates {
     /// From the picture's edge to the scale bar's plate (`PaneFooter`), and to the zoom badge in the top corner.
     static let footerMargin: CGFloat = 8, badgeMargin: CGFloat = 6
 
-    /// The scale bar's plate in the bottom leading corner of a picture of `size`, or with `isAtTop` in the top one.
-    @MainActor static func scaleBar(unitsPerPoint: Double, unit: String, in size: CGSize, isAtTop: Bool = false) -> CGRect {
+    /// The corners a scale bar can stand in, first the one it stands in where no mark is in its way. The fourth is the zoom's.
+    enum Corner: CaseIterable, Sendable {
+        case bottomLeading, topLeading, topTrailing
+
+        var alignment: Alignment {
+            switch self {
+            case .bottomLeading: .bottomLeading
+            case .topLeading: .topLeading
+            case .topTrailing: .topTrailing
+            }
+        }
+    }
+
+    /// The scale bar's plate in a corner of a picture of `size`.
+    @MainActor static func scaleBar(unitsPerPoint: Double, unit: String, in size: CGSize, at corner: Corner = .bottomLeading) -> CGRect {
         guard unitsPerPoint > 0, unitsPerPoint.isFinite else { return .zero }
         let length = ScaleBarMath.nice125(unitsPerPoint * ScaleBar.targetPoints), shown = ScaleBarMath.ladder(length, unit: unit)
         let words = CGFloat(ScaleBar.format(shown.value).count + 1 + shown.unit.count) * barCharacter
         // The number over the bar, 3 points apart, the bar 3 points thick.
         let height = barLine + 6 + 2 * PictureLook.verticalPadding
-        return CGRect(x: footerMargin, y: isAtTop ? footerMargin : size.height - footerMargin - height,
-                      width: max(CGFloat(length / unitsPerPoint), words) + 2 * PictureLook.horizontalPadding, height: height)
+        let width = max(CGFloat(length / unitsPerPoint), words) + 2 * PictureLook.horizontalPadding
+        return CGRect(x: corner == .topTrailing ? size.width - footerMargin - width : footerMargin,
+                      y: corner == .bottomLeading ? size.height - footerMargin - height : footerMargin, width: width, height: height)
     }
 
     /// The zoom badge's plate in the top trailing corner.

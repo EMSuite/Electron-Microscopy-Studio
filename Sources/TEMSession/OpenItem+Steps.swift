@@ -6,9 +6,9 @@
 import ShellUndo
 
 extension OpenItem {
-    /// The models of an item that have steps of their own: the Particles view's, the Atom Columns step's and the FFT room's one, and the
-    /// Diffraction room's four.
-    package enum StepModel { case particles, columns, fft, diffraction, holder, precipitate, powder }
+    /// The models of an item that have steps of their own: the Particles view's, the Atom Columns step's and the FFT room's one, the Diffraction
+    /// room's four, and a Simulation document's four.
+    package enum StepModel { case particles, columns, fft, diffraction, holder, precipitate, powder, specimen, lens, cbed, stem }
 
     /// Tells `body` of each step undone or redone in any of them.
     func tellSteps(_ body: @escaping (OpenItem, StepModel, UndoOutcome) -> Void) {
@@ -19,6 +19,10 @@ extension OpenItem {
         diffractionVariants.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .precipitate, outcome) } }
         diffractionPowder.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .powder, outcome) } }
         columns.undo.onOutcome = { [weak self] _, outcome in if let self { body(self, .columns, outcome) } }
+        multislice.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .specimen, outcome) } }
+        lens.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .lens, outcome) } }
+        cbed.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .cbed, outcome) } }
+        stem.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .stem, outcome) } }
     }
 
     /// The item closes while its window stays: something may still hold its models, and Edit > Undo must not offer their steps, nor one of an
@@ -35,5 +39,13 @@ extension OpenItem {
         // A column still being added would register its step when it lands.
         columns.releasePixels()
         columns.undo.forget()
+        forgetSimulationSteps()
+    }
+
+    func forgetSimulationSteps() {
+        multislice.steps.forget()
+        lens.steps.forget()
+        cbed.steps.forget()
+        stem.steps.forget()
     }
 }

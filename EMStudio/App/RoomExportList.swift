@@ -20,7 +20,7 @@ import UniformTypeIdentifiers
 /// One file a room can write.
 nonisolated enum RoomExport: Hashable, Identifiable {
     // Image
-    case imageFigure, profile, particles, columns(ColumnTableFile)
+    case imageFigure, profile, particles, columns(ColumnTableFile), drift, imageTIFF
     // Diffraction
     case diffractionFigure, readout, spots, tiltList, powderCSV, powderXY, phaseCIF
     // FFT
@@ -58,6 +58,8 @@ nonisolated enum RoomExport: Hashable, Identifiable {
         case .profile: "profile"
         case .particles: "particles"
         case .columns(let table): "atomColumns.\(table.rawValue)"
+        case .drift: "drift"
+        case .imageTIFF: "tiff"
         case .readout: "readout"
         case .spots: "spots"
         case .tiltList: "tiltList"
@@ -84,6 +86,8 @@ nonisolated enum RoomExport: Hashable, Identifiable {
         case .columns(.columns): "Export Atom Columns CSV…"
         case .columns(.distances): "Export Column Distances CSV…"
         case .columns(.strain): "Export Column Strain CSV…"
+        case .drift: "Export Drift CSV…"
+        case .imageTIFF: "Export TIFF…"
         case .readout: "Export Readout CSV…"
         case .spots: "Export Spots CSV…"
         case .tiltList: "Export Tilt List CSV…"
@@ -126,8 +130,8 @@ nonisolated enum RoomExport: Hashable, Identifiable {
     var group: Group {
         switch self {
         case .imageFigure, .diffractionFigure, .transform: .figure
-        case .profile, .particles, .columns, .readout, .spots, .tiltList, .powderCSV, .radialProfile, .measuredSpots, .results: .table
-        case .powderXY, .phaseCIF, .sessionReport, .hyperSpy, .hyperSpyCoreLoss, .methodsRecord: .data
+        case .profile, .particles, .columns, .drift, .readout, .spots, .tiltList, .powderCSV, .radialProfile, .measuredSpots, .results: .table
+        case .imageTIFF, .powderXY, .phaseCIF, .sessionReport, .hyperSpy, .hyperSpyCoreLoss, .methodsRecord: .data
         case .eds(let kind):
             switch kind {
             case .mapsPNG, .mapsPDF, .mapsSVG, .spectrumPDF, .spectrumSVG: .figure
@@ -167,7 +171,7 @@ nonisolated enum RoomExport: Hashable, Identifiable {
         let all: [RoomExport]
         switch area {
         case .image:
-            all = [.imageFigure, .profile, .particles] + ColumnTableFile.allCases.map { .columns($0) } + [.results, .hyperSpy, .methodsRecord]
+            all = [.imageFigure, .profile, .particles] + ColumnTableFile.allCases.map { .columns($0) } + [.drift, .results, .imageTIFF, .hyperSpy, .methodsRecord]
         case .diffraction:
             all = [.diffractionFigure, .readout, .spots, .tiltList, .powderCSV, .results, .powderXY, .phaseCIF, .hyperSpy, .methodsRecord]
         case .fft: all = [.transform, .radialProfile, .measuredSpots, .results, .methodsRecord]
@@ -214,6 +218,12 @@ enum RoomExportList {
             return appState.openItems.selected?.particles.report != nil ? nil : "Show Objects in the Particles step first"
         case .columns(let table):
             return appState.openItems.selected.map { table.blocker($0.columns) } ?? ToolbarExport.nothingSentence
+        case .drift:
+            guard let item = appState.openItems.selected else { return ToolbarExport.nothingSentence }
+            if item.series == nil, item.made?.sum == nil { return "Only an image series has a drift" }
+            return item.shownDrift == nil ? "Align and Sum first" : nil
+        case .imageTIFF:
+            return ImageTIFFExport.isAvailable(in: appState) ? nil : "Wait until the image is open and no other is being written"
         case .diffractionFigure:
             return ExportSnapshot.diffractionFigureAvailable(in: appState) ? nil : noPhase(in: appState) ?? "The pattern is not drawn yet"
         case .readout:
@@ -328,10 +338,11 @@ enum RoomExportList {
         case .patterns(let kind): RoomExports.patterns(kind, appState: appState)
         case .indexing(let kind): RoomExports.indexing(kind, appState: appState)
         case .maps(let kind): RoomExports.maps(kind, appState: appState)
+        case .imageTIFF: ImageTIFFExport.export(appState: appState)
         case .hyperSpy: HyperSpyExportPanel.export(appState: appState)
         case .hyperSpyCoreLoss: HyperSpyExportPanel.export(appState: appState, coreLoss: true)
         case .methodsRecord: MethodsRecordExport.exportRecord(appState: appState)
-        case .particles, .columns, .readout, .spots, .tiltList, .powderCSV, .powderXY:
+        case .particles, .columns, .drift, .readout, .spots, .tiltList, .powderCSV, .powderXY:
             if let file = textFile(export, in: appState) {
                 ExportPanels.exportText(file, appState: appState)
             } else {
@@ -347,7 +358,7 @@ enum RoomExportList {
         let openItems = appState.openItems
         let analysis = item.diffraction
         func csv(_ text: String, _ name: String, _ message: String) -> ExportTextFile {
-            ExportTextFile(text: text, name: name, type: .commaSeparatedText, fileExtension: "csv", source: item.url, message: message)
+            ExportTextFile(text: text, name: name, type: .commaSeparatedText, fileExtension: "csv", source: item.fileURL, message: message)
         }
         switch export {
         case .particles:
@@ -356,6 +367,10 @@ enum RoomExportList {
                        "Each found object with its size, shape and note")
         case .columns(let table):
             return ExportSnapshot.columnsCSV(table, of: item).map { csv($0, table.baseName(of: image.fileName), table.message) }
+        case .drift:
+            guard let drift = item.shownDrift else { return nil }
+            return csv(ExportSnapshot.driftCSV(drift, of: item), HyperSpyExport.stem(image.fileName) + " drift",
+                       "How far each frame drifted, how well it matches the others, and whether it is in the sum")
         case .readout:
             return csv(ExportSnapshot.diffractionCSV(analysis, image: image, openItems: openItems),
                        DiffractionReadoutExport.baseName(of: image.fileName), "The rings and spots as the readout lists them, with the calibration")

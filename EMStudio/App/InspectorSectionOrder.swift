@@ -19,8 +19,8 @@ nonisolated enum ImageSections {
     enum Kind: Sendable { case measured, hrtem, stem }
 
     enum Section: String, CaseIterable, Sendable {
-        case calibration, images, stack, display, microscope, hrtem, thermalVibrations, besideMeasured, stem, particles, particleDetails, columns,
-             columnDetails, measure, lineage
+        case calibration, images, stack, series, seriesDetails, display, microscope, hrtem, thermalVibrations, besideMeasured, stem, particles, particleDetails,
+             columns, columnDetails, measure, edit, editDetails, lineage
     }
 
     /// The kind of the document at `url`: a Simulation document's HRTEM or STEM image, or any other image.
@@ -34,12 +34,17 @@ nonisolated enum ImageSections {
     /// The sections in their order; the inspector shows those of the step in front (`ImagingStep`, #1345). Which image of a file of several is shown, and the frame of an image stack, sit with what is
     /// looked at, before Display.
     static func order(_ kind: Kind) -> [Section] {
-        let job: [Section] = switch kind {
-        case .measured: []
-        case .hrtem: [.microscope, .hrtem, .thermalVibrations, .besideMeasured]
-        case .stem: [.stem]
+        switch kind {
+        // A series' sum and an edited copy are of a recorded image, or of one made from it (#1382).
+        case .measured: return [.calibration, .images, .stack, .display, .series, .seriesDetails, .particles, .particleDetails, .measure, .edit,
+                                .editDetails, .lineage]
+        case .hrtem: return shared([.microscope, .hrtem, .thermalVibrations, .besideMeasured])
+        case .stem: return shared([.stem])
         }
-        return [.calibration, .images, .stack, .display] + job + [.particles, .particleDetails, .columns, .columnDetails, .measure, .lineage]
+    }
+
+    private static func shared(_ job: [Section]) -> [Section] {
+        [.calibration, .images, .stack, .display] + job + [.particles, .particleDetails, .columns, .columnDetails, .measure, .lineage]
     }
 }
 

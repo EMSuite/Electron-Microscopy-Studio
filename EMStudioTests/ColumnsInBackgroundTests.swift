@@ -81,14 +81,20 @@ nonisolated final class ColumnsInBackgroundTests: XCTestCase {
     /// A simulation draws its image again after every undo in it. Red before: the columns went with each. Mutations: `columns.reset()` whatever
     /// the picture; never.
     @MainActor func testTheSamePictureShownAgainKeepsTheColumns() async throws {
-        let (_, items, item) = try await open(try lattice())
-        item.columns.find()
-        await item.columns.settled()
-        let report = try XCTUnwrap(item.columns.report)
-        let image = try XCTUnwrap(item.session.image), canvas = try XCTUnwrap(item.presentation.canvas)
+        let (_, items, file) = try await open(try lattice())
+        let image = try XCTUnwrap(file.session.image), canvas = try XCTUnwrap(file.presentation.canvas)
+        // Only an image the app computes is shown again: the lattice stands in for the simulated one.
+        _ = items.open(urls: [DemoDocuments.hrtemURL(of: DemoDocuments.simulationURL(1))])
+        await items.settled()
+        let item = try XCTUnwrap(items.selected)
         func show(_ image: CalibratedImage) {
             items.showComputed(item, OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(), url: item.url, thumbnail: nil, bookmark: nil))
         }
+        show(image)
+        XCTAssertEqual(item.session.image?.width, image.width, "setup")
+        item.columns.find()
+        await item.columns.settled()
+        let report = try XCTUnwrap(item.columns.report)
 
         show(image)
         XCTAssertTrue(item.columns.report === report)

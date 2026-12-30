@@ -34,6 +34,9 @@ nonisolated private struct LaterNotes: FileWork {
     func close() { text = ""; number = nil }
 }
 
+/// The names of a room's large arrays.
+@Observable private final class Runs { var names: [String] = [] }
+
 nonisolated final class WorkKeepingTests: XCTestCase {
     private var folder: URL!
     private var store: WorkStore!
@@ -298,6 +301,85 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         XCTAssertEqual(try saved(url), Notes(text: "mine"))
     }
 
+    /// A file closed before its record was read keeps what was done on it, whatever the disk or the machine takes for that read: nothing here
+    /// lets it run before the close. Red before: the work gone without a word. Mutation: `writeUnread` not asked.
+    @MainActor func testWorkOfAFileClosedBeforeItsRecordIsReadIsKept() async throws {
+        let url = try file("a.dm4", "one"), room = Room(), keeping = WorkKeeping(store: store)
+        let reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
+        room.text = "mine"
+        keeping.leave(.eels)
+        room.close()
+        XCTAssertEqual(try saved(url), Notes(text: "mine"))
+        await reading.value
+        XCTAssertEqual(try saved(url), Notes(text: "mine"))
+        XCTAssertEqual(room.text, "", "nothing comes back into a room that was left")
+        await follow(room, url, in: keeping)
+        XCTAssertEqual(room.text, "mine")
+    }
+
+    /// The same with work in the file's record: joined where the room can; else the record stays, and that is said. Nothing done leaves it
+    /// as it is without a word. Mutations: the record written over; the refusal swallowed; an untouched room taken for work removed.
+    @MainActor func testWorkClosedBeforeItsRecordIsReadIsJoinedWithIt() async throws {
+        let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url), room = Room(), keeping = WorkKeeping(store: store)
+        let old = Notes(text: "old", number: 3)
+        var lines: [String] = []
+        keeping.onEvent = { lines.append($0) }
+        try store.save(old, section: "notes", of: key)
+
+        var reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
+        keeping.leave(.eels)
+        await reading.value
+        XCTAssertEqual(try saved(url), old)
+        XCTAssertEqual(lines, [])
+
+        reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
+        room.text = "mine"
+        keeping.leave(.eels)
+        await reading.value
+        XCTAssertEqual(try saved(url), old)
+        XCTAssertEqual(lines, ["The work on a.dm4 could not be kept: The file already has kept work, which stays as it is."])
+        XCTAssertTrue(keeping.failures.isEmpty)
+
+        reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work },
+                                 joined: { Notes(text: $0.text, number: $0.number ?? $1.number) }) { _, _ in nil }
+        keeping.leave(.eels)
+        await reading.value
+        XCTAssertEqual(try saved(url), Notes(text: "mine", number: 3))
+        XCTAssertEqual(lines.count, 1)
+
+        // Another window writes between the look at the record and the write. Mutation: a claim that does not yield, and its work was gone.
+        let theirs = Notes(text: "theirs")
+        reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }, joined: { [store] own, _ in
+            try? store?.save(theirs, section: "notes", of: key)
+            return own
+        }) { _, _ in nil }
+        room.text = "mine again"
+        keeping.leave(.eels)
+        await reading.value
+        XCTAssertEqual(try saved(url), theirs)
+        XCTAssertEqual(lines.count, 2)
+
+        // A newer version's record. Mutation: taken for none.
+        try store.save(LaterNotes(text: "later"), section: "notes", of: key)
+        reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
+        keeping.leave(.eels)
+        await reading.value
+        guard case .found(let later) = store.load(LaterNotes.self, section: "notes", of: key) else { return XCTFail("the newer record") }
+        XCTAssertEqual(later.text, "later")
+        XCTAssertEqual(lines.count, 3)
+    }
+
+    /// The large arrays go with it. Mutation: written without their makers.
+    @MainActor func testArraysOfAFileClosedBeforeItsRecordIsReadAreKept() async throws {
+        let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url), keeping = WorkKeeping(store: store)
+        let reading = keeping.follow(.patterns, file: url, name: "a.dm4", section: "scan", read: { Scan(runs: ["one"]) },
+                                     maker: { name in { Data(name.utf8) } }) { _, _ in nil }
+        keeping.leave(.patterns)
+        await reading.value
+        XCTAssertEqual(store.blob("one", section: "scan", of: key), Data("one".utf8))
+        XCTAssertTrue(store.holds(Scan(runs: ["one"]), section: "scan", of: key))
+    }
+
     /// What only says what is looked at does not take the record's place. Mutation: `replacesSaved` not asked, so an image opened with its
     /// databar in it lost its kept work.
     @MainActor func testWhatIsOnlyLookedAtDoesNotReplace() async throws {
@@ -444,8 +526,82 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         XCTAssertEqual(try saved(url)?.text, "299")
     }
 
+    /// Another copy of the file is given a document's work and removes or changes it: nothing tells the document, so its next flush, which is all
+    /// iPadOS leaves time for, looks. A free record is written again, one with the other's work stays and the document says so. Red before: it
+    /// went on saying that its work is kept. Mutation: the look left out of `flush`.
+    @MainActor func testAFlushFindsTheRecordTaken() async throws {
+        let url = try file("a.dm4", "one"), copy = try file("copy.dm4", "one"), one = Room(), two = Room()
+        let first = WorkKeeping(store: store, interval: .seconds(60)), second = WorkKeeping(store: store, interval: .seconds(60))
+        await followYielding(one, url, first)
+        one.text = "mine"
+        first.flush()
+        await followYielding(two, copy, second)
+        XCTAssertEqual(two.text, "mine")
+        two.text = ""
+        second.flush()
+        XCTAssertNil(try saved(url))
+        first.flush()
+        XCTAssertEqual(try saved(url)?.text, "mine")
+        XCTAssertTrue(first.isKeeping(.eels))
+
+        second.leave(.eels)
+        await followYielding(two, copy, second)
+        two.text = "theirs"
+        second.flush()
+        first.flush()
+        XCTAssertEqual(try saved(url)?.text, "theirs")
+        XCTAssertFalse(first.isKeeping(.eels))
+    }
+
+    /// Waits without letting anything else run on the main actor; 10 s at most.
+    @MainActor private func blockUntil(_ condition: () -> Bool) {
+        for _ in 0..<2000 where !condition() { Thread.sleep(forTimeInterval: 0.005) }
+    }
+
+    /// A write lands, and before the room is told, a newer one is refused: the refusal stands. Red before: the older one's end cleared it, and
+    /// the work was said to be kept until the next write. Mutation: the ends told in the order they arrive.
+    @MainActor func testAnOlderWriteDoesNotClearARefusal() async throws {
+        let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url), store = try XCTUnwrap(store)
+        let keeping = WorkKeeping(store: store, interval: .zero)
+        var lines: [String] = []
+        keeping.onEvent = { lines.append($0) }
+        let list = Runs(), isMaking = Mutex(false), goOn = DispatchSemaphore(value: 0)
+        await keeping.follow(.eels, file: url, name: "a.dm4", section: "scan", yields: true,
+                             read: { list.names.isEmpty ? nil : Scan(runs: list.names) },
+                             maker: { name in { if name == "slow" { isMaking.withLock { $0 = true }; goOn.wait() }; return Data([1]) } },
+                             restore: { _, _ in nil }).value
+        list.names = ["slow"]
+        try await waitUntil("the write is on its way") { isMaking.withLock { $0 } }
+        // From here on nothing else runs on the main actor: the write lands, and its end waits to be told.
+        goOn.signal()
+        blockUntil { store.holds(Scan(runs: ["slow"]), section: "scan", of: key) }
+        try store.save(Scan(runs: []), section: "scan", of: key)
+        list.names = ["slow", "more"]
+        keeping.flush()
+        XCTAssertFalse(keeping.isKeeping(.eels))
+        for _ in 0..<50 { try await Task.sleep(for: .milliseconds(2)) }
+        XCTAssertFalse(keeping.isKeeping(.eels))
+        XCTAssertEqual(lines.count, 1, "said once: \(lines)")
+    }
+
+    /// Work that could not be written and is then undone leaves nothing to lose. Red before: the failure stayed, and the close asked. Mutations:
+    /// a failed write taken for what the record holds; `flush` not writing after a failure.
+    @MainActor func testUndoingWhatCouldNotBeWrittenEndsTheFailure() async throws {
+        let url = try file("a.dm4", "one"), list = Runs(), keeping = WorkKeeping(store: store, interval: .zero)
+        await keeping.follow(.eels, file: url, name: "a.dm4", section: "scan",
+                             read: { list.names.isEmpty ? nil : Scan(runs: list.names) },
+                             maker: { _ in nil }, restore: { _, _ in nil }).value
+        list.names = ["lost"]
+        try await waitUntil("the refusal") { !keeping.isKeeping(.eels) }
+        XCTAssertTrue(keeping.hasWork(.eels))
+        list.names = []
+        XCTAssertFalse(keeping.hasWork(.eels), "nothing was written, and nothing is there now")
+        keeping.flush()
+        XCTAssertTrue(keeping.isKeeping(.eels))
+    }
+
     /// The same of the store: a document's writes land in any order, the newest stays, and none is refused. Mutation: the record looked at
-    /// before the order; what a document left there taken from the write it asked for last.
+    /// before the order.
     func testAClaimKnowsItsOwnWrites() throws {
         let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url), claim = WorkClaim<Notes>(from: nil, yields: true)
         func save(_ text: String, _ order: UInt64) throws { try store.save(Notes(text: text), section: "notes", of: key, order: order, claim: claim) }

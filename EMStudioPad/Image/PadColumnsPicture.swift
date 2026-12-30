@@ -27,7 +27,7 @@ struct PadColumnsPicture<Pixels: View>: View {
 
     var body: some View {
         let canvas = page.canvas
-        PictureCanvas(canvas, fit: context.fit, clear: context.clear, label: spoken) { geometry in
+        PictureCanvas(canvas, fit: context.fit, clear: context.clear, covered: context.covered, label: spoken) { geometry in
             ZStack {
                 pixels(geometry)
                 PadColumnsMarks(analysis: page.analysis, geometry: geometry)

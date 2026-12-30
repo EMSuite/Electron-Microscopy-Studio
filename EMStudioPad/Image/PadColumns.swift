@@ -190,7 +190,7 @@ final class PadColumns {
 
     var sentence: PadSentence {
         if analysis.isComputing { return PadSentence(.working(nil), analysis.report == nil ? "Finding the columns\u{2026}" : "Fitting\u{2026}") }
-        if let failure = analysis.changeFailure ?? analysis.failure ?? analysis.viewFailure { return Self.check(failure) }
+        if let failure = analysis.changeFailure ?? analysis.failure ?? analysis.viewFailure { return .check(failure) }
         guard let report = analysis.report, !analysis.showsPreview else {
             if let words = analysis.words() { return PadSentence(.empty, words.title, detail: words.detail) }
             guard analysis.preview != nil else { return PadSentence(.working(nil), "Reading the image\u{2026}") }
@@ -205,12 +205,6 @@ final class PadColumns {
             return PadSentence(.result, words.title, detail: words.detail.isEmpty ? nil : words.detail)
         }
         return PadSentence(.check, words.title, detail: doubt)
-    }
-
-    /// What happened, and beside it what to do about it.
-    private static func check(_ text: String) -> PadSentence {
-        guard let end = text.firstRange(of: ". ") else { return PadSentence(.check, text) }
-        return PadSentence(.check, String(text[..<end.lowerBound]), detail: String(text[end.upperBound...]))
     }
 
     /// The tray holds a chart or a table: both take its whole height.

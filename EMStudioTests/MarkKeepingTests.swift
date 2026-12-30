@@ -11,6 +11,13 @@ import TEMCore
 import TEMSession
 @testable import EMStudio
 
+/// The record of an image's marks as a later version of the app writes it.
+nonisolated private struct LaterMarks: FileWork {
+    static let schema = KeptMarks.schema + 1
+    static let minReaderSchema = KeptMarks.schema + 1
+    var text: String
+}
+
 nonisolated final class MarkKeepingTests: XCTestCase {
 
     /// The planted image in a folder of its own, and a store beside it.
@@ -54,6 +61,24 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         if case .none = store.load(KeptMarks.self, section: "marks", of: try WorkKey(ofFileAt: url)) { false } else { true }
     }
 
+    /// Marks that came back and were drawn on are written also when their file closes while its record is looked for once more: nothing here lets
+    /// that end before the close. Mutation: `joined` not given, and the last mark was gone.
+    @MainActor func testMarksGoOnFromThoseThatCameBackAtAnEarlyClose() async throws {
+        let (url, store) = try planted()
+        let (first, drawn) = try await open(url, store)
+        try draw(drawn, to: 4)
+        close(first)
+
+        let (second, item) = try await open(url, store)
+        XCTAssertEqual(ends(item), [4])
+        second.work.followMarks(of: item)
+        try draw(item, to: 6)
+        second.work.leaveMarks(of: item)
+
+        let (_, again) = try await open(url, store)
+        XCTAssertEqual(ends(again), [4, 6])
+    }
+
     /// Red before: Close File asked, and a file closed with Don't Save had lost both. Mutation: the scale left out; the file taken for saved.
     @MainActor func testMarksAndTheScaleComeBackWithoutAQuestion() async throws {
         let (url, store) = try planted()
@@ -77,6 +102,28 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         XCTAssertTrue(again.canSave)
         XCTAssertEqual(again.measurements.notes, [])
         XCTAssertEqual(AppState.sessionSuffix(of: again), " · restored 1 mark")
+        close(second)
+    }
+
+    /// A scale set by hand that comes back answers the sentence about a text file the app may not read (#1460). Mutation: the sentence taken
+    /// from the file's own calibration.
+    @MainActor func testAScaleThatCameBackLeavesNoWordAboutTheTextFile() async throws {
+        XCTAssertNotEqual(geteuid(), 0, "root reads a mode-000 file; run this as a user")
+        let (planted, store) = try planted()
+        let url = planted.deletingLastPathComponent().appendingPathComponent("steel.tif")
+        try DatabarPicture.tiff([Float](repeating: 7, count: DatabarPicture.width * DatabarPicture.scanRows)).write(to: url)
+        let text = url.deletingPathExtension().appendingPathExtension("txt")
+        try Data("PixelSize=9.9".utf8).write(to: text)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: text.path)
+        let (state, item) = try await open(url, store)
+        XCTAssertNotNil(ImageInfoFormat.closedScaleFile(item.closedScaleFile, image: try XCTUnwrap(item.session.image)), "setup: it has no scale")
+        XCTAssertNil(item.setScale(try XCTUnwrap(HandScale(pixels: 4, length: 10, unit: "nm"))))
+        state.work.flush()
+        close(state)
+
+        let (second, again) = try await open(url, store)
+        XCTAssertEqual(again.closedScaleFile, "steel.txt", "setup: still closed")
+        XCTAssertNil(ImageInfoFormat.closedScaleFile(again.closedScaleFile, image: try XCTUnwrap(again.session.image)))
         close(second)
     }
 
@@ -105,7 +152,8 @@ nonisolated final class MarkKeepingTests: XCTestCase {
     }
 
     /// Someone else saves a session file while marks of one's own are kept: one's own are shown, the file is not written over without a
-    /// yes, and Go Back shows its marks. Mutation: the session file first, so the kept marks go; the save not asking.
+    /// yes, and Go Back shows its marks. Mutation: the session file first, so the kept marks go; the save not asking; a spacing measured in the
+    /// FFT that stays in the scale that went.
     @MainActor func testASessionFileOfSomeoneElseAndKeptMarksBothStay() async throws {
         let (url, store) = try planted()
         let (state, item) = try await open(url, store)
@@ -128,8 +176,16 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         close(second)
 
         let (third, back) = try await open(url, store)
+        let mine = try XCTUnwrap(back.session.image), plant = FFTAnalysisTests.plant()
+        back.fft.show(CalibratedImage(width: plant.width, height: plant.height, pixels: plant.pixels, x: mine.x, y: mine.y, fileName: "", source: "", voltage: nil),
+                      contentVersion: 1)
+        try await waitUntil("the transform", seconds: 60) { back.fft.isSpectrumCurrent }
+        back.fft.measureSpot(row: 37, col: 60)
+        try await waitUntil("the spot", seconds: 60) { back.fft.spots.last?.measured != nil }
+        back.fft.release()
         let wentBack = await SessionPanels.goBack(back, name: "planted.dm4.mactem.h5", appState: third)
         XCTAssertTrue(wentBack)
+        XCTAssertTrue(back.fft.spots.allSatisfy { $0.measured == nil })
         XCTAssertEqual(ends(back), [2])
         XCTAssertNil(back.measurements.handScale)
         XCTAssertEqual(back.session.image?.x, back.session.fileImage?.x)
@@ -307,9 +363,10 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         XCTAssertEqual(ends(again), [4])
     }
 
-    /// The same bytes under two names share one record: when the other window's save took it away, this one's close asks.
-    /// Mutation: what was written last taken for what the store holds.
-    @MainActor func testTheRecordTakenByACopyIsAskedFor() async throws {
+    /// The same bytes under two names share one record: when the other window's save took it away, this one writes its marks again and its close
+    /// asks nothing; while the record holds the other's marks, the close asks. Red before: the room said the marks were kept, and iPadOS could end
+    /// the app without them. Mutation: what was written last taken for what the store holds.
+    @MainActor func testMarksACopyTookAreWrittenAgain() async throws {
         let (url, store) = try planted()
         let copy = url.deletingLastPathComponent().appendingPathComponent("copy.dm4")
         try FileManager.default.copyItem(at: url, to: copy)
@@ -319,12 +376,119 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         XCTAssertNil(state.quitQuestion)
         let (second, twin) = try await open(copy, store)
         XCTAssertEqual(ends(twin), [4])
+        try draw(twin, to: 2)
         second.work.flush()
-        XCTAssertNil(state.quitQuestion, "the same marks under another name")
+        state.work.flush()
+        XCTAssertFalse(state.work.keepsMarks(of: item))
+        state.requestCloseSelected()
+        state.answerClose(.cancel, to: try XCTUnwrap(state.closeRequest))
         try await save(twin)
         close(second)
-        state.requestCloseSelected()
-        XCTAssertNotNil(state.closeRequest)
+        XCTAssertFalse(try isKept(url, store))
+        state.work.flush()
+        XCTAssertTrue(state.work.keepsMarks(of: item))
+        close(state)
+        let (_, again) = try await open(url, store)
+        XCTAssertEqual(ends(again), [4])
+    }
+
+    /// The same for marks that came back and were not touched in this window since. Red before: the room went on saying that they are kept while
+    /// the record held the other copy's. Mutation: marks as they came back taken for kept whatever the last write said.
+    @MainActor func testMarksThatCameBackAndWereTakenByACopyAreNotCalledKept() async throws {
+        let (url, store) = try planted()
+        let copy = url.deletingLastPathComponent().appendingPathComponent("copy.dm4")
+        try FileManager.default.copyItem(at: url, to: copy)
+        let (earlier, drawn) = try await open(url, store)
+        try draw(drawn, to: 4)
+        close(earlier)
+        let (state, item) = try await open(url, store)
+        XCTAssertTrue(item.measurements.isAsItCameBack)
+        let (second, twin) = try await open(copy, store)
+        try draw(twin, to: 2)
+        second.work.flush()
+        state.work.flush()
+        XCTAssertFalse(state.work.keepsMarks(of: item))
+        XCTAssertNotNil(state.quitQuestion)
+    }
+
+    /// `kept` as drawn on a picture one pixel wider.
+    private func ofAnotherSize(_ kept: KeptMarks) -> KeptMarks {
+        let drawnOn = kept.identity
+        return KeptMarks(identity: SessionSourceIdentity(fileName: drawnOn.fileName, byteSize: drawnOn.byteSize, object: drawnOn.object,
+                                                         width: drawnOn.width + 1, height: drawnOn.height, pixelSHA256: drawnOn.pixelSHA256),
+                         lineage: kept.lineage, base: kept.base)
+    }
+
+    /// Marks kept for the file that do not fit its picture (its contents were read at another size then) are not shown, and marks drawn now are
+    /// not kept: the room says so, and Start Over deletes them. The new marks stay and are kept from then on. Red before: nothing took them
+    /// away, so no mark on the file was kept again. Mutations: the record deleted without the follower that comes after it; the
+    /// question not saying what goes.
+    @MainActor func testKeptMarksThatDoNotFitCanBeDeleted() async throws {
+        let (url, store) = try planted()
+        let (first, item) = try await open(url, store)
+        try draw(item, to: 4)
+        let other = ofAnotherSize(try XCTUnwrap(item.measurements.kept))
+        close(first)
+        try store.save(other, section: "marks", of: try WorkKey(ofFileAt: url))
+
+        let (state, plain) = try await open(url, store)
+        XCTAssertEqual(ends(plain), [])
+        XCTAssertEqual(plain.keptMarksLeft, .otherPicture(other))
+        try draw(plain, to: 2)
+        XCTAssertFalse(state.work.keepsMarks(of: plain))
+        let said = SessionFormat.tail(SessionTailInput(item: plain)).lines.map(\.text)
+        XCTAssertTrue(said.contains { $0.contains("do not fit this picture") && $0.contains("Start Over") }, "\(said)")
+
+        state.navigation.workspaceArea = .image
+        XCTAssertTrue(state.canStartOver)
+        state.requestStartOver()
+        let request = try XCTUnwrap(state.startOverRequest)
+        XCTAssertTrue(request.detail.contains("are deleted"), request.detail)
+        state.startOver(request)
+        try await waitUntil("the record looked for") { state.work.restoring.isEmpty }
+        XCTAssertNil(plain.keptMarksLeft)
+        XCTAssertFalse(state.canStartOver)
+        XCTAssertEqual(ends(plain), [2])
+        XCTAssertFalse(state.work.losesMarks(of: plain))
+        close(state)
+        let (_, again) = try await open(url, store)
+        XCTAssertEqual(ends(again), [2])
+    }
+
+    /// Those another window has put in the record meanwhile are not the ones the person was asked about. Mutation: the record removed unread.
+    @MainActor func testOnlyTheKeptMarksAskedAboutAreDeleted() async throws {
+        let (url, store) = try planted(), key = try WorkKey(ofFileAt: url)
+        let (first, item) = try await open(url, store)
+        try draw(item, to: 4)
+        let fitting = try XCTUnwrap(item.measurements.kept)
+        close(first)
+        let other = ofAnotherSize(fitting)
+        try store.save(other, section: "marks", of: key)
+        let (state, plain) = try await open(url, store)
+        try store.save(fitting, section: "marks", of: key)
+        XCTAssertNotNil(state.work.deleteKeptMarks(of: plain))
+        XCTAssertNotNil(plain.keptMarksLeft)
+        XCTAssertTrue(store.holds(fitting, section: "marks", of: key))
+    }
+
+    /// Marks a newer version of the app kept are left alone, Start Over does not offer to delete them, and the room says why those drawn now are
+    /// not kept. Red before: it said nothing. Mutation: a newer record read as none.
+    @MainActor func testMarksOfANewerVersionAreNamed() async throws {
+        let (url, store) = try planted(), key = try WorkKey(ofFileAt: url)
+        try store.save(LaterMarks(text: "later"), section: "marks", of: key)
+        let (state, item) = try await open(url, store)
+        XCTAssertEqual(item.keptMarksLeft, .newerVersion)
+        state.navigation.workspaceArea = .image
+        XCTAssertFalse(state.canStartOver)
+        let said = SessionFormat.tail(SessionTailInput(item: item)).lines.map(\.text)
+        XCTAssertTrue(said.contains { $0.contains("newer version") }, "\(said)")
+        // Also where the tail has something else to say first.
+        var behind = SessionTailInput(item: item)
+        behind.needsAccess = true
+        XCTAssertTrue(SessionFormat.tail(behind).lines.contains { $0.text.contains("by a newer version") })
+        try draw(item, to: 4)
+        XCTAssertTrue(state.work.losesMarks(of: item))
+        XCTAssertTrue(store.holds(LaterMarks(text: "later"), section: "marks", of: key))
     }
 
     /// Of two copies open at once, one is closed with a mark, which the record then holds: a mark drawn on the other afterwards, or its save,

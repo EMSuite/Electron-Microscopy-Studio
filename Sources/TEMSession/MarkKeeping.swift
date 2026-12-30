@@ -18,13 +18,46 @@ package nonisolated struct KeptMarksPlace: Sendable {
 
     package init(store: WorkStore, section: String) { self.store = store; self.section = section }
 
-    /// The marks kept for the file at `url`; nil without any.
-    func marks(ofFileAt url: URL) -> KeptMarks? {
+    /// The marks kept for the file at `url`.
+    func read(ofFileAt url: URL) -> KeptMarksRead {
         // The first bytes of a file read with its folder may need the folder's grant, as `WorkKeeping.follow` holds it.
         let folder = FolderGrants.hold(forFolderOf: url)
         defer { folder?.release() }
-        guard let key = try? WorkKey(ofFileAt: url), case .found(let kept) = store.load(KeptMarks.self, section: section, of: key) else { return nil }
-        return kept
+        guard let key = try? WorkKey(ofFileAt: url) else { return KeptMarksRead() }
+        return switch store.load(KeptMarks.self, section: section, of: key) {
+        case .found(let kept): KeptMarksRead(marks: kept)
+        case .newer: KeptMarksRead(isNewer: true)
+        case .none, .unreadable, .unavailable: KeptMarksRead()
+        }
+    }
+}
+
+/// What the app's record of an image's marks held as the file was read.
+package nonisolated struct KeptMarksRead: Sendable {
+    var marks: KeptMarks?
+    var isNewer = false
+
+    /// What of it is not shown on `image`, whose identity is `opened`.
+    func left(on opened: SessionSourceIdentity, image: CalibratedImage) -> KeptMarksLeft? {
+        if isNewer { return .newerVersion }
+        return marks.flatMap { $0.restored(on: opened, x: image.x, y: image.y) == nil ? .otherPicture($0) : nil }
+    }
+}
+
+/// Marks the app kept for a file and does not show. They stay as they are, and what is drawn on the image now is not kept.
+package nonisolated enum KeptMarksLeft: Sendable, Equatable {
+    /// They are of a picture of another shape. The person may delete them (`WorkKeeping.deleteKeptMarks`).
+    case otherPicture(KeptMarks)
+    case newerVersion
+
+    package var sentence: String {
+        switch self {
+        case .otherPicture:
+            "Marks kept for this file earlier do not fit this picture. They stay as they are, and marks drawn now are not kept beside them."
+        case .newerVersion:
+            "Marks kept for this file by a newer version of \(AppName.display) are not shown. They stay as they are, and marks drawn now are not "
+                + "kept beside them."
+        }
     }
 }
 
@@ -81,6 +114,9 @@ extension SidecarOutcome {
 extension OpenItem {
     /// The section of the file's record its marks are in: one of its own for each image of a file that holds several.
     package var marksSection: String { "marks" + workSection.dropFirst("image".count) }
+
+    /// Whether marks kept for the file earlier do not fit its picture, for the person to delete.
+    package var hasKeptMarksToDelete: Bool { if case .otherPicture = keptMarksLeft { true } else { false } }
 
     /// Whether Go Back to Session File is offered.
     package var canGoBack: Bool {
@@ -176,7 +212,7 @@ extension WorkKeeping {
     /// Keeps the marks and the hand scale of `item`, whose first read has just answered. Marks kept earlier that are not this picture's are
     /// left as they are, and those drawn now are then not kept (`keepsMarks`).
     package func followMarks(of item: OpenItem) {
-        guard item.keepsWork, !item.leavesKeptMarks else { return }
+        guard item.keepsWork, item.keptMarksLeft == nil else { return }
         // A record the read did not see (written or changed by another window meanwhile, or out of its reach) is not this window's to change.
         followMarks(of: item) { [weak item] in item?.measurements.wereBroughtBack(from: $0) ?? false || item?.measurements.goesOn(from: $0) ?? false }
     }
@@ -203,16 +239,37 @@ extension WorkKeeping {
 
     private func followMarks(of item: OpenItem, follows: @escaping (KeptMarks) -> Bool) {
         follow(.marks(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent, section: item.marksSection,
-               announces: false, yields: true, follows: follows, read: { [weak item] in item?.measurements.kept }, restore: { _, _ in nil })
+               announces: false, yields: true, follows: follows, read: { [weak item] in item?.measurements.kept },
+               joined: { own, saved in follows(saved) ? own : nil }, restore: { _, _ in nil })
     }
 
     package func leaveMarks(of item: OpenItem) { leave(.marks(item.id)) }
 
+    /// Deletes the marks kept for the file of `item` that do not fit its picture, as the person asked; those drawn on it are kept from then on.
+    /// Marks another window has put in the record since are not deleted. Answers why it could not be done; nil when it was.
+    @discardableResult
+    package func deleteKeptMarks(of item: OpenItem) -> String? {
+        guard case .otherPicture(let kept) = item.keptMarksLeft, let store else { return nil }
+        let releaseFolder = holdFolder?(item.url)
+        defer { releaseFolder?() }
+        do {
+            let key = try WorkKey(ofFileAt: item.url)
+            try store.remove(section: item.marksSection, of: key, order: WorkStore.nextOrder(), claim: WorkClaim(from: kept, yields: true))
+        } catch {
+            return store.why(error)
+        }
+        item.keptMarksLeft = nil
+        followMarks(of: item)
+        return nil
+    }
+
     /// Whether the marks of `item` that are not in its session file come back when the file opens again, as far as is known without a look
-    /// at the disk: what the room says. Marks that came back and were not touched since are in their record.
+    /// at the disk: what the room says. Marks that came back and were not touched since are in their record,
+    /// unless another copy of the file has put its own there.
     package func keepsMarks(of item: OpenItem) -> Bool {
         let isKeeping = isKeeping(.marks(item.id))   // read whatever the rest says: a view follows it
-        return item.measurements.canBeKept(for: item.openedIdentity) && (isKeeping || keeps(.marks(item.id)) && item.measurements.isAsItCameBack)
+        let isInRecord = keeps(.marks(item.id)) && !hasFailed(.marks(item.id)) && item.measurements.isAsItCameBack
+        return item.measurements.canBeKept(for: item.openedIdentity) && (isKeeping || isInRecord)
     }
 
     /// Whether closing `item` now loses marks or a scale set by hand: they are not in its session file, and not in the app's record of the

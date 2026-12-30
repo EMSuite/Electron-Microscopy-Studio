@@ -103,7 +103,7 @@ nonisolated final class OpenItemRowFormatTests: XCTestCase {
         XCTAssertEqual(prompt.filter { $0 == "." }.count, 1, "one sentence")
         let inspector = try String(contentsOf: URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("EMStudio/UI/WorkspaceInspector.swift"), encoding: .utf8)
-        XCTAssertTrue(inspector.contains("Text(verbatim: OpenItemRowFormat.welcomeInspectorPrompt)"), "the welcome inspector shows it")
+        XCTAssertTrue(inspector.contains("InspectorPlaceholder(OpenItemRowFormat.welcomeInspectorPrompt)"), "the welcome inspector shows it")
         XCTAssertFalse(inspector.contains("openPrompt"), "and not the extension list")
     }
 

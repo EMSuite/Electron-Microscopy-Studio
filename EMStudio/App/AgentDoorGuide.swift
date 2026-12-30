@@ -265,7 +265,12 @@ extension MacTEMAgentDoor {
             holds beside them.
             6. Stacks. `set_image_room` frame or step moves through a stack's frames; hold_contrast keeps one contrast window so a \
             change of brightness between frames shows.
-            7. Atom columns. `set_imaging_step` columns, then `set_atom_columns` polarity (dark for a bright-field image) with find true; \
+            7. The sum of a series. `set_series` run true takes the drift out of the frames and adds them; `get_series` says running, \
+            then the sum's line and warnings. The sum opens in a tab of its own (`list_windows`). A frame that is doubted stays in \
+            the sum until leave_out names it.
+            8. Edits. `edit_image` crops, turns, flips, bins or smooths a copy; the file stays as it is. Edit before drawing marks: an \
+            edit that moves the picture is refused while marks are on it.
+            9. Atom columns. `set_imaging_step` columns, then `set_atom_columns` polarity (dark for a bright-field image) with find true; \
             `get_atom_columns` says computing until it is there, then the count, how well positions repeat, and the directions the columns \
             repeat in. show distances with distances and direction measures from row to row or along a row; show strain with a reference \
             rectangle that is not strained, or whole_image. table gives a page of the columns, csv the file's text.
@@ -273,6 +278,8 @@ extension MacTEMAgentDoor {
             What to check:
             - Atom columns: `get_image` in the step draws them. A column missed or found twice says separation_px or weakest is off. One \
             distance is good to its stated uncertainty only; a row's mean is better. Scan distortion is part of every distance and strain.
+            - After a sum, compare `get_image` of the sum with one frame: details must be as sharp, and `get_series`' drift must be \
+            smooth from frame to frame. A lone jump, or a warning about frames held loosely, says to look at those frames.
             - Look at the outlines on `get_image` after Show Objects: an object that is two touching particles, or noise counted as \
             objects, says the threshold, sigma or minimum area is off.
             - Edge objects are not counted (they are cut); the areal density is edge-corrected. Report counted and edge together.

@@ -107,7 +107,7 @@ struct ExportImageOptions: View {
     }
 
     var body: some View {
-        HStack(spacing: Self.spacing) {
+        PanelOptionsLayout(spacing: Self.spacing) {
             if choices.offersFigure {
                 Picker("Format", selection: $choices.format) {
                     ForEach(FigureExport.Format.allCases, id: \.self) { Text($0.title).tag($0) }

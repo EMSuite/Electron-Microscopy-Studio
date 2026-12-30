@@ -39,8 +39,11 @@ nonisolated final class ColumnRoomTests: XCTestCase {
         return (state, try XCTUnwrap(state.openItems.selected))
     }
 
-    @MainActor private func find(_ state: AppState, _ item: OpenItem) async {
+    /// The verb starts the search one turn later (`PendingEdits.run`), so its report is waited for, not only the search.
+    @MainActor private func find(_ state: AppState, _ item: OpenItem) async throws {
+        XCTAssertNil(item.columns.report, "setup: the first search")
         RoomPrimaryAction.runActive(state)
+        try await waitUntil("the columns", seconds: 60) { item.columns.report != nil }
         await item.columns.settled()
     }
 
@@ -56,7 +59,7 @@ nonisolated final class ColumnRoomTests: XCTestCase {
         XCTAssertEqual(state.imagingStanding(.columns)?.isDone, false)
         XCTAssertNil(state.columnsLine)
 
-        await find(state, item)
+        try await find(state, item)
         let report = try XCTUnwrap(item.columns.report)
         XCTAssertEqual(state.imagingStanding(.columns), ImagingStep.Standing(isDone: true, line: "\(report.columns.count) columns"))
         let line = try XCTUnwrap(state.nextStep)
@@ -76,7 +79,7 @@ nonisolated final class ColumnRoomTests: XCTestCase {
     /// Mutation: the Distance tool still in hand under the columns' tools, so a press drew a line.
     @MainActor func testTheStepsToolsRestTheMeasuringTools() async throws {
         let (state, item) = try await opened(try lattice())
-        await find(state, item)
+        try await find(state, item)
         state.imageRoomTools.tool = .distance
         XCTAssertTrue(state.columnsTakePresses)
         XCTAssertEqual(state.measuringTool, .pan)
@@ -98,7 +101,7 @@ nonisolated final class ColumnRoomTests: XCTestCase {
     @MainActor func testTheFigureShowsWhatTheStepShows() async throws {
         let (state, item) = try await opened(try lattice(stretch: 0.02))
         XCTAssertNil(ExportSnapshot.imageSnapshot(in: state.openItems, showingColumns: true)?.columns, "nothing found yet")
-        await find(state, item)
+        try await find(state, item)
         XCTAssertNil(ExportSnapshot.imageSnapshot(in: state.openItems)?.columns, "another step: the image alone")
         let plain = try XCTUnwrap(ExportSnapshot.imageSnapshot(in: state.openItems, showingColumns: true))
         XCTAssertTrue(plain.defaults.offersMarks)
@@ -152,7 +155,7 @@ nonisolated final class ColumnRoomTests: XCTestCase {
     @MainActor func testTheTablesAreWrittenOnceTheyAreThere() async throws {
         let (state, item) = try await opened(try lattice())
         XCTAssertNotNil(RoomExportList.blocker(.columns(.columns), in: state))
-        await find(state, item)
+        try await find(state, item)
         XCTAssertNil(RoomExportList.blocker(.columns(.columns), in: state))
         XCTAssertNotNil(RoomExportList.blocker(.columns(.distances), in: state))
         item.columns.setShow(.distances)
@@ -173,7 +176,7 @@ nonisolated final class ColumnRoomTests: XCTestCase {
         let store = WorkStore(folder: folder), url = try lattice()
         let (first, item) = try await opened(url, store: store)
         item.columns.setSettings { $0.fitRadius = 0.35 }
-        await find(first, item)
+        try await find(first, item)
         item.columns.delete(4)
         await item.columns.settled()
         let count = try XCTUnwrap(item.columns.report).columns.count
@@ -192,7 +195,7 @@ nonisolated final class ColumnRoomTests: XCTestCase {
     /// The window has one undo for all its files and steps: what it brings back is seen. Mutation: `StepModel` without the columns.
     @MainActor func testAnUndoBringsTheStepInFront() async throws {
         let (state, item) = try await opened(try lattice())
-        await find(state, item)
+        try await find(state, item)
         let count = try XCTUnwrap(item.columns.report).columns.count
         let undo = UndoManager()
         undo.groupsByEvent = false

@@ -109,6 +109,47 @@ nonisolated final class FigureAndTableReadBackTests: XCTestCase {
         XCTAssertEqual(try MethodsRecord.decode(record).exportKind, "diffraction-figure-png")
     }
 
+    /// A pattern with a scale and no phase (#1502): its figure has the d of each spot and nothing of the calibration standard, not on the
+    /// picture, not in the table and not in the methods. Red before: gold's {220} beside the spot, "Indexing used the listed d-spacings of Au".
+    @MainActor func testTheFigureOfAPatternWithoutAPhaseNamesNothing() async throws {
+        let folder = scratch()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // A pattern from a file: one made in memory has no source, and its figure no record.
+        let (state, item, image) = try await window(.spotPattern, exportingInto: folder)
+        item.diffraction.bind(image)
+        // The demo opens with its GaAs chosen; a person's pattern has no phase until they choose one.
+        item.diffraction.clearCrystal()
+        // Its spot at 1.44 Å, which is GaAs {400} (1.413 Å) to 2 % and the standard's {220} (1.442 Å) to 0.1 %.
+        item.diffraction.addSpot(image: image, row: 28, column: 39)
+        XCTAssertEqual(item.diffraction.readout(image: image).map(\.family), ["{220}"], "setup: the readout compares with the standard")
+        await item.diffractionView.show(image: image, generation: item.session.generation, analysis: item.diffraction)
+        let snapshot = try XCTUnwrap(ExportSnapshot.diffractionFigureSnapshot(of: state))
+        XCTAssertEqual(snapshot.overlay.spots.map(\.family), [nil])
+
+        let url = folder.appendingPathComponent("pattern.svg")
+        _ = try await snapshot.write(to: url, format: .svg, width: .mm90, scaleBar: true, labels: true, legend: true, table: true)
+        let vector = try WrittenFile.vector(url)
+        XCTAssertTrue(vector.text.contains("d 1.4"), vector.text)
+        XCTAssertTrue(vector.text.contains("d (Å)"), vector.text)
+        XCTAssertFalse(vector.text.contains("{"), vector.text)
+        XCTAssertFalse(vector.text.contains("d listed"), vector.text)
+        let record = try XCTUnwrap(vector.record)
+        XCTAssertFalse(record.steps.contains { $0.name == "Indexing" }, record.paragraph)
+        XCTAssertTrue(record.drawn.contains("the d of the rings and of the spots, where there is room"), "\(record.drawn)")
+        XCTAssertFalse(record.drawn.contains("the simulated spots"), "\(record.drawn)")
+
+        // Copy Methods Paragraph and the record in a HyperSpy file say no more than the figure, until the person names the specimen.
+        let paragraph = try XCTUnwrap(MethodsRecordExport.record(of: state)), signal = try XCTUnwrap(HyperSpyExportPanel.snapshot(of: state)?.record)
+        for (name, record) in [("paragraph", paragraph), ("HyperSpy", signal)] {
+            XCTAssertFalse(record.steps.contains { $0.name == "Indexing" }, "\(name): \(record.paragraph)")
+            XCTAssertFalse(record.paragraph.contains("indexed"), "\(name): \(record.paragraph)")
+        }
+        item.diffraction.setCrystal(.preset(item.diffraction.standard))
+        let named = try XCTUnwrap(MethodsRecordExport.record(of: state))
+        XCTAssertTrue(named.steps.contains { $0.name == "Indexing" }, named.paragraph)
+        XCTAssertEqual(HyperSpyExportPanel.snapshot(of: state)?.record?.steps, named.steps)
+    }
+
     // MARK: Tables
 
     /// The Diffraction room's five tables, run from the one Export list on an indexed pattern: each file holds the rows the room lists

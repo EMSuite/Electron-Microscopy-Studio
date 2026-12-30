@@ -345,4 +345,22 @@ nonisolated final class ExportMethodsTableTests: XCTestCase {
         XCTAssertTrue(record.paragraph.contains("Indexing used the listed d-spacings of Au (d = 1/q) with tolerance 2 % and k_max 1.2 Å⁻¹."),
                       record.paragraph)
     }
+
+    /// A figure that names no family says nothing of an indexing in its methods: not the step, not a count of none, not the standard's
+    /// name (#1502). Mutation: any one of them left in - red.
+    func testTheRecordOfAPatternWithoutNamesSaysNothingOfIndexing() {
+        let header = DiffractionExportHeader(fileName: "gaas.hspy", centreRow: 50, centreColumn: 50, centreSource: "the direct beam, found",
+                                             calibration: "typed", deltaQ: 0.02833, wavelengthAngstroms: nil, lengthPixels: nil, lengthMM: nil,
+                                             fitVersusFilePercent: nil, crystal: "Au", crystalSHA256: nil, kMax: 1.4, tolerancePercent: 1)
+        let spot = DiffractionReadoutRow(id: UUID(), kind: .spot, number: 1, radiusPx: 17.5, q: 0.4955, d: 2.018, family: nil, dListed: nil,
+                                         deltaPercent: nil, oddsText: nil, verdict: "accepted", validation: "")
+        let compared = ExportMethods.diffractionRecord(app: Self.app, source: Self.source, header: header, rows: [spot])
+        XCTAssertEqual(compared.steps.map(\.name), ["Centring", "Calibration", "Indexing"], "the readout's own table was compared")
+        XCTAssertEqual(compared.results.map(\.value), [.number(0), .number(1), .number(0)])
+        let measured = ExportMethods.diffractionRecord(app: Self.app, source: Self.source, header: header, rows: [spot], isCompared: false)
+        XCTAssertEqual(measured.steps.map(\.name), ["Centring", "Calibration"])
+        XCTAssertEqual(measured.results.map(\.value), [.number(0), .number(1)])
+        XCTAssertFalse(measured.paragraph.contains("Au"), measured.paragraph)
+        XCTAssertFalse(measured.paragraph.lowercased().contains("index"), measured.paragraph)
+    }
 }

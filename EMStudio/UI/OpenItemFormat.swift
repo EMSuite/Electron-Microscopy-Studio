@@ -96,9 +96,9 @@ nonisolated enum OpenItemRowFormat {
     /// "Open a .dm4, .dm3, .tif, .tiff or .mrc image".
     static var openPrompt: String { "Open a \(extensionList(ImageOpening.readableExtensions)) image" }
 
-    /// The welcome inspector's empty state: one sentence without the extension list, which the Open panel knows (#1062). The list with
+    /// The inspector before an image is there, true while one opens too: one sentence without the extension list, which the Open panel knows (#1062). The list with
     /// word joiners between its letters still broke ".emi" as ".e / mi" in the inspector's narrow column (the pass of 25 Nov).
-    static let welcomeInspectorPrompt = "Open an image, a spectrum or an EBSD file; each room's controls appear here."
+    static let welcomeInspectorPrompt = "The settings of what you open appear here."
 }
 
 /// The colormapped pixels of a thumbnail, pure so a test pins the mapping.

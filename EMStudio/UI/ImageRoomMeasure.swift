@@ -55,7 +55,7 @@ extension ImageRoomTools.Tool {
         case .pan: "Drag to pan; drag a mark's end to move it."
         case .distance: "Drag from one point to the other."
         case .angle: "Drag the first arm to the vertex, then click the third point."
-        case .profile: "Drag a line to plot the intensity along it."
+        case .profile: "Drag a line; the Profile tab under the picture plots it."
         }
     }
 }
@@ -219,6 +219,8 @@ private struct MeasureProfileDetail: View {
 /// under the image (`ImageTablePane`, #864), the width and height the bottom area's.
 struct MeasureProfileChart: View {
     let profile: LineProfile
+    /// The line the profile is taken along.
+    let mark: ImageMark
     let x: AxisCalibration?
     let y: AxisCalibration?
 
@@ -263,7 +265,7 @@ struct MeasureProfileChart: View {
             .chartYAxisLabel("Value")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityLabel("Line profile")
-            .accessibilityValue(MarkFormat.profileSummary(profile, positions: shown.positions, unit: shown.unit))
+            .accessibilityValue(MarkFormat.profileSummary(profile, of: mark, x: x, y: y))
         }
     }
 }

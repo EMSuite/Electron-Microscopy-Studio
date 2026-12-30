@@ -24,6 +24,7 @@ nonisolated final class DiffractionPanesTests: XCTestCase {
         XCTAssertEqual(DiffractionPart.allCases.map(DiffractionPart.sidePane), [nil, .crystal, .crystal, .crystal, .zoneAxisMap, .powder, nil])
         XCTAssertEqual(DiffractionPart.tables(.powder), [.peaks])
         XCTAssertEqual(DiffractionPart.openingTable(.powder, hasMarks: false, hasSpots: false), .peaks)
+        XCTAssertNil(DiffractionPart.openingTable(.powder, hasMarks: true, hasSpots: true, hasPhase: false), "no phase, no peaks, no dot (#1397)")
         XCTAssertEqual(DiffractionPart.tables(.tiltPlan), [])
         XCTAssertNil(DiffractionPart.openingTable(.tiltPlan, hasMarks: true, hasSpots: true))
         let view = DiffractionViewState()

@@ -54,25 +54,26 @@ package nonisolated enum ColumnTableFile: String, CaseIterable, Sendable {
 
 extension ExportSnapshot {
     /// `table` of the file's columns; nil while it is not there (`blocker`). A file read from nothing (a demo in memory) has no record inside.
-    package static func columnsCSV(_ table: ColumnTableFile, of item: OpenItem, software: String = softwareName()) -> String? {
+    /// `leaveOutFileNames` names the image "source 1" in the header and in the record.
+    package static func columnsCSV(_ table: ColumnTableFile, of item: OpenItem, leaveOutFileNames: Bool = false, software: String = softwareName()) -> String? {
         let analysis = item.columns
         guard let report = analysis.report, table.blocker(analysis) == nil, let image = item.session.image else { return nil }
         var distances: ColumnDistances?, strain: ColumnStrainMap?
-        let text: String
+        let text: String, fileName = leaveOutFileNames ? ExportMethods.anonymousName(0) : image.fileName
         switch table {
-        case .columns: text = ColumnFormat.csv(report, fileName: image.fileName)
+        case .columns: text = ColumnFormat.csv(report, fileName: fileName)
         case .distances:
             guard let shown = analysis.currentDistances else { return nil }
             distances = shown
-            text = ColumnFormat.csv(shown, in: report, fileName: image.fileName)
+            text = ColumnFormat.csv(shown, in: report, fileName: fileName)
         case .strain:
             guard let shown = analysis.currentStrain else { return nil }
             strain = shown
-            text = ColumnFormat.csv(shown, in: report, fileName: image.fileName)
+            text = ColumnFormat.csv(shown, in: report, fileName: fileName)
         }
         guard let source = imageSource(of: item, image: image, software: software) else { return text }
         let record = ColumnFormat.record(report, distances: distances, strain: strain, app: methodsApp(), source: source, exportKind: table.exportKind)
-        return (try? ExportMethods.embedding(record, inText: text)) ?? text
+        return (try? ExportMethods.embedding(leaveOutFileNames ? record.withoutFileNames() : record, inText: text)) ?? text
     }
 
     /// The record of what the step shows, for File > Export Methods Record and the figure; nil without columns.

@@ -13,7 +13,6 @@
 //  Red before: the pattern's scene had no legend or table, and nothing drew a figure for the clipboard.
 //
 
-import AppKit
 import CoreGraphics
 import DiffractoCore
 import Foundation
@@ -22,6 +21,7 @@ import ImagoCore
 import PDFKit
 import ShellControls
 import ShellExport
+import SwiftUI
 import TEMCore
 import TEMSession
 import XCTest
@@ -123,6 +123,33 @@ nonisolated final class FigureExportTests: XCTestCase {
         XCTAssertFalse(pixels.barLeftOut)
         let texts = pixels.scene.layers.compactMap { layer -> FigureText? in if case .text(let text) = layer { text } else { nil } }
         XCTAssertEqual(texts.map(\.string), [plan.label], "the PNG's bar, in pixels")
+    }
+
+    /// A small calibrated image, such as a 64-pixel region, has room for its bar across 90 mm though the PNG's pixels have none (#1217); a
+    /// strip too flat for the plate leaves it out. Red before: the figure asked whether the plate fits the PNG.
+    func testASmallImagesFigureKeepsItsScaleBar() throws {
+        func bar(_ width: Int, _ height: Int) throws -> (label: String?, leftOut: Bool, lengthNM: Double?) {
+            let axis = AxisCalibration(scale: 0.5, unit: "nm"), values = [Float](repeating: 0.5, count: width * height)
+            let image = CalibratedImage(width: width, height: height, pixels: values, x: axis, y: axis, fileName: "crop.dm4", source: "ImageList.1", voltage: nil)
+            let shown = ImageExport.Display(normalized: values, width: width, height: height, low: 0, high: 1, gamma: 1, lut: Self.grayLUT, colormap: "gray")
+            let made = try FigureExport.scene(source: ExportSource(image: image, software: "test"), display: shown, marks: [],
+                                              options: ImageExport.Options(scaleBar: true, marks: false), width: .mm90)
+            let label = made.scene.layers.compactMap { layer -> String? in if case .text(let text) = layer { text.string } else { nil } }.first
+            let white = made.scene.layers.compactMap { layer -> FigurePath? in if case .path(let path) = layer, path.fill == .white { path } else { nil } }.first
+            let xs = white?.points.map(\.x) ?? []
+            let length = xs.max().flatMap { most in xs.min().map { (most - $0) / made.scene.widthPoints * Double(width) * 0.5 } }
+            let pattern = try FigureExport.patternScene(source: ExportSource(image: image, software: "test"), display: shown, overlay: .init(centre: nil, rings: [], spots: [], simulated: [], labelMode: .off),
+                                                        scaleBar: true, labels: true, width: .mm90)
+            XCTAssertEqual(pattern.barLeftOut, made.barLeftOut, "a pattern's figure by the same rule")
+            return (label, made.barLeftOut, length)
+        }
+        XCTAssertNil(ImageExport.scaleBarPlan(x: AxisCalibration(scale: 0.5, unit: "nm"), y: nil, width: 64, height: 64), "the PNG has no room")
+        let small = try bar(64, 64)
+        XCTAssertFalse(small.leftOut)
+        let label = try XCTUnwrap(small.label), length = try XCTUnwrap(small.lengthNM)
+        XCTAssertEqual(label, "\(ScaleBarMath.format(length)) nm", "the bar is as long as its label says")
+        XCTAssertFalse(try bar(1024, 128).leftOut, "a strip that had its bar keeps it")
+        XCTAssertTrue(try bar(1024, 64).leftOut)
     }
 
     /// A pattern's figure: the rings closed yellow paths, the found spots cyan rings, one Index left unexplained an orange cross, the
@@ -250,6 +277,23 @@ nonisolated final class FigureExportTests: XCTestCase {
         XCTAssertEqual(legends.first?.origin.y ?? 0, picture + type, accuracy: 1e-9, "under the picture")
         XCTAssertEqual(full.scene.heightPoints, picture + type + 2 * row + type + 3 * row, accuracy: 1e-9, "grown to hold both")
         XCTAssertFalse(plain.scene.layers.contains { if case .legend = $0 { true } else if case .table = $0 { true } else { false } })
+    }
+
+    /// The table of a pattern without a phase has the numbers and the d, no column of blanks (#1502). Mutation: the header, the widths or
+    /// the anchors left whole over the shorter rows.
+    func testTheTableLeavesOutAColumnWithoutAValue() throws {
+        let spots = [(300.0, "d 2.039 Å"), (340.0, "d 1.442 Å")].map { x, label in
+            FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: x, y: 100)], label: label)
+        }
+        let overlay = FigureExport.PatternOverlay(centre: nil, rings: [], spots: spots, simulated: [], labelMode: .all)
+        let made = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: false, labels: true, width: .mm90,
+                                                 extras: FigureExport.PatternExtras(legend: false, table: [["1", "", "2.039", "", ""], ["2", "", "1.442", "", ""]]))
+        let table = try XCTUnwrap(made.scene.layers.compactMap { layer -> FigureTable? in if case .table(let t) = layer { t } else { nil } }.first)
+        XCTAssertEqual(table.header, ["#", "d (Å)"])
+        XCTAssertEqual(table.rows, [["1", "2.039"], ["2", "1.442"]])
+        let widths = FigureExport.tableColumnWidths(typeSize: made.scene.style.typeSize)
+        XCTAssertEqual(table.columnWidths, [widths[0], widths[2]])
+        XCTAssertEqual(table.anchors, [.start, .end])
     }
 
     /// The legend lists what is drawn: a prediction that lies on its found spot has no dot, so no "Predicted spot"; one that Index did not
@@ -400,12 +444,31 @@ nonisolated final class FigureExportTests: XCTestCase {
         // The upper right of the first is free, but nearer to the second.
         let pair = [Measured(points: [ImagePoint(x: 200, y: 100)], label: "d 1.111 Å"), Measured(points: [ImagePoint(x: 226, y: 105.5)], label: "d 1.222 Å")]
         XCTAssertEqual(try figureWords(pair, [], .all, table: []).count, 2)
+        // Its own prediction, off the middle of its ring, is no neighbour: at the picture's edge every place is nearer to the dot, or as near.
+        let atEdge = Measured(points: [ImagePoint(x: 5, y: 128)], label: "d 1.333 Å")
+        let own = ZoneAxisOverlay.Spot(hkl: MillerIndex(1, 1, 3), row: 128, column: 8, intensity: 1, relative: 1)
+        XCTAssertEqual(try figureWords([atEdge], [own], .off, table: []), ["d 1.333 Å"])
+    }
+
+    /// The plate holds the whole of its word: the ring of an "Å" at the top, the tail of a bracket below. Red before: in a dense pattern the
+    /// plate of the word over it cut the ring off.
+    func testAPlateHoldsTheRingOfItsAngstrom() throws {
+        let font = try XCTUnwrap(DrawnFont(name: "Helvetica", size: 7))
+        for word in ["d 1.638 \u{C5}", "d 1.638 A\u{030A}", "{220}", "113"] {
+            let plate = CGRect(origin: CGPoint(x: 10, y: 20), size: FigureExport.plateSize(word, typeSize: 7))
+            let layers = FigureExport.wordLayers(word, on: plate, typeSize: 7, color: .white)
+            guard case .text(let text) = layers[1] else { return XCTFail("no word on its plate") }
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: [.font: font]))
+            let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            XCTAssertGreaterThanOrEqual(text.origin.y - ink.maxY, plate.minY, word)
+            XCTAssertLessThanOrEqual(text.origin.y - ink.minY, plate.maxY, word)
+        }
     }
 
     /// A plate is as wide as its word and a point at each side: the width is Helvetica's own, an index's bar rides on its digit. Red before:
     /// every character counted as a digit, so "d 1.638 Å · 222" stood at the left of a plate a quarter too wide.
     func testAPlateIsAsWideAsItsWord() throws {
-        let font = try XCTUnwrap(NSFont(name: "Helvetica", size: 7))
+        let font = try XCTUnwrap(DrawnFont(name: "Helvetica", size: 7))
         for word in ["d 1.638 Å · 222", "d 2.355 Å · {200}", "1347 nm · 819.2 px", "90.0°", "12", "-0.75 mrad", "0.5 µm"] {
             let measured = Double((word as NSString).size(withAttributes: [.font: font, .kern: 0]).width)
             XCTAssertEqual(FigureExport.wordWidth(word, typeSize: 7), measured, accuracy: 0.4, word)

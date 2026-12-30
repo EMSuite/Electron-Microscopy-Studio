@@ -12,6 +12,7 @@
 
 import ShellControls
 import ShellInspector
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -20,6 +21,7 @@ import UniformTypeIdentifiers
 struct SimulationHRTEMSection: View {
     let item: OpenItem
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
     @State private var showsTable = false
     /// The script Export abTEM Script… writes while its panel is up.
     @State private var script: (name: String, text: String)?
@@ -44,17 +46,16 @@ struct SimulationHRTEMSection: View {
         InspectorSection("HRTEM") {
             InspectorRow("Defocus") {
                 OptionalNumericField(title: "Defocus", value: model.effectiveDefocusNM, format: defocusFormat, unit: "nm") {
-                    model.setDefocus(nm: $0)
-                    appState.refreshHRTEMImage(of: simulation)
+                    setDefocus($0, of: simulation)
                 }
                 .help("Positive is underfocus (abTEM's sign); Scherzer is \(scherzerText(model))")
                 .accessibilityIdentifier("simulation.hrtem.defocusField")
-                Button("Scherzer") { model.useScherzerDefocus(); appState.refreshHRTEMImage(of: simulation) }
+                Button("Scherzer") { change(simulation, .useScherzerDefocus) { $0.useScherzerDefocus() } }
                     .help("Sets the defocus to Scherzer defocus, √(3/2 Cs λ): \(scherzerText(model))")
                     .accessibilityIdentifier("simulation.hrtem.scherzer")
             }
             Slider(value: Binding(get: { model.effectiveDefocusNM },
-                                  set: { model.setDefocus(nm: $0); appState.refreshHRTEMImage(of: simulation) }),
+                                  set: { slideDefocus(to: $0, of: simulation) }),
                    in: Self.defocusRange, step: 0.5) {
                 Text("Defocus")
             }
@@ -84,7 +85,7 @@ struct SimulationHRTEMSection: View {
             }
             InspectorRow("Objective aperture") {
                 Toggle("Objective aperture", isOn: Binding(get: { model.optics.apertureMrad != nil },
-                                                           set: { on in change(simulation) { $0.apertureMrad = on ? Self.defaultApertureMrad : nil } }))
+                                                           set: { setAperture(of: simulation, to: $0 ? Self.defaultApertureMrad : nil) }))
                     .toggleStyle(.switch).labelsHidden()
                     .help("An objective aperture cuts the transfer at its semiangle; a new aperture computes the exit waves again")
                     .accessibilityIdentifier("simulation.hrtem.aperture")
@@ -92,14 +93,14 @@ struct SimulationHRTEMSection: View {
             if let aperture = model.optics.apertureMrad {
                 InspectorRow("Semiangle") {
                     OptionalNumericField(title: "Aperture semiangle", value: aperture, format: defocusFormat, unit: "mrad") { mrad in
-                        change(simulation) { $0.apertureMrad = mrad }
+                        setAperture(of: simulation, to: mrad)
                     }
                     .accessibilityIdentifier("simulation.hrtem.apertureSemiangle")
                 }
             }
             InspectorRow("Field of view") {
                 OptionalNumericField(title: "Field of view", value: model.optics.fieldOfViewNM, format: defocusFormat, unit: "nm") { nm in
-                    change(simulation) { $0.fieldOfViewNM = nm }
+                    change(simulation, .changeFieldOfView) { $0.changeOptics { $0.fieldOfViewNM = nm } }
                 }
                 .help("The image's width and height, up to \(UnitDisplay.number(SimulationModel.largestFieldOfViewNM, digits: 3)) nm: whole units of the specimen are tiled to cover it")
                 .accessibilityIdentifier("simulation.hrtem.fieldOfView")
@@ -147,7 +148,11 @@ struct SimulationHRTEMSection: View {
                       data: Data((script?.text ?? "").utf8), contentType: .pythonScript, defaultFilename: script?.name ?? "HRTEM.py",
                       didWrite: { _ in script = nil }, didFinish: { script = nil })
         .sheet(isPresented: $showsTable) {
-            SimulationHRTEMTableSheet(model: model) { appState.refreshHRTEMImage(of: simulation) }
+            SimulationHRTEMTableSheet(model: model) { defocusNM, thicknessIndex in
+                // The thickness is what is looked at, as with its slider.
+                model.setThicknessIndex(thicknessIndex)
+                setDefocus(defocusNM, of: simulation)
+            }
         }
         .task(id: RunKey(crystal: model.sourceIdentity(crystal: crystal), zoneAxis: zoneAxis, thicknessNM: model.thicknessNM,
                          beamKV: analysis.typedBeamKV, apertureMrad: model.optics.apertureMrad,
@@ -158,10 +163,25 @@ struct SimulationHRTEMSection: View {
         // The transfer function is a strip under the image (#921, `HRTEMTransferStrip`), not a section here.
     }
 
-    /// Changes the optics through the model's one validated path and redraws the image; an aperture change also re-runs the
+    /// Changes the microscope as one step, through the model's own setters, and redraws the image; an aperture change also re-runs the
     /// multislice through the task.
-    private func change(_ simulation: OpenItem, _ edit: (inout HRTEMOptics) -> Void) {
-        if simulation.multislice.changeOptics(edit) { appState.refreshHRTEMImage(of: simulation) }
+    private func change(_ simulation: OpenItem, _ name: UndoName, _ edit: (SimulationModel) -> Void) {
+        simulation.lens.steps.perform(name, in: undoManager) { edit($0.model) }
+        appState.refreshHRTEMImage(of: simulation)
+    }
+
+    private func setAperture(of simulation: OpenItem, to mrad: Double?) {
+        change(simulation, .changeObjectiveAperture) { $0.changeOptics { $0.apertureMrad = mrad } }
+    }
+
+    private func setDefocus(_ nm: Double, of simulation: OpenItem) {
+        change(simulation, .changeDefocus) { $0.setDefocus(nm: nm) }
+    }
+
+    /// One position of the slider: those that follow each other are one step.
+    private func slideDefocus(to nm: Double, of simulation: OpenItem) {
+        simulation.lens.steps.nudge(.changeDefocus, in: undoManager) { $0.model.setDefocus(nm: nm) }
+        appState.refreshHRTEMImage(of: simulation)
     }
 
     /// What a change of re-runs the multislice; every other setting only re-images the stored waves.

@@ -120,8 +120,8 @@ extension OpenItem {
         return "image-" + part.id
     }
 
-    /// Whether the app keeps this image's work: a file's, not a pattern or lattice made in memory for a demo, nor a simulation's (which has its own file).
-    package var keepsWork: Bool { !DemoDocuments.isDemo(url) }
+    /// Whether the app keeps this image's work: a file's, not a demo's, nor a simulation's (which has its own file).
+    package var keepsWork: Bool { !DemoDocuments.isAnyDemo(url) }
 
     /// What the person did on this image; nil when nothing. While the work of an earlier opening is on its way back it is that, with what was
     /// done meanwhile in its place.

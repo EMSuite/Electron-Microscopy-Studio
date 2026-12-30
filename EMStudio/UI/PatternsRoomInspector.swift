@@ -33,8 +33,7 @@ struct PatternsRoomSettings: View {
             PatternsProcessingSections(session: session, dataset: dataset)
             PatternsSimulationSection(session: session)
         } else {
-            ContentUnavailableView("No EBSD dataset open", systemImage: "square.grid.3x3.square",
-                                   description: Text("Open an h5ebsd pattern file to browse its patterns. Its controls appear here."))
+            InspectorPlaceholder(EmptyRoom.patterns.settings)
         }
     }
 }
@@ -114,8 +113,7 @@ struct PatternsRoomInfo: View {
                 }
             }
         } else {
-            ContentUnavailableView("No EBSD dataset open", systemImage: "square.grid.3x3.square",
-                                   description: Text("The file, its scan and its detector appear here."))
+            InspectorPlaceholder(EmptyRoom.patterns.info)
         }
     }
 }
