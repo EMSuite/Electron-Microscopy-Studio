@@ -84,6 +84,10 @@ struct PadPatternRoom: View {
         .onChange(of: page.tool) { forget() }
         .onChange(of: page.isCalibrating) { forget() }
         .onChange(of: page.step) { forget() }
+        .onChange(of: page.holder.selected) { forget() }
+        .onChange(of: page.holder.settings) { forget() }
+        .onChange(of: page.powder.setup) { forget() }
+        .onChange(of: page.powderPeakID) { forget() }
         .onChange(of: page.analysis.isIndexing) { _, isIndexing in
             forget()
             if !isIndexing, page.step == .index, !page.analysis.indexSpotRows.isEmpty { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
