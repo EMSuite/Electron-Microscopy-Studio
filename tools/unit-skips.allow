@@ -36,6 +36,8 @@ ImageDatabarTests.testAPublicSEMPictureOpensAsItsScanAlone	real-data	the public 
 OpenItemScanSizeTests.testAVeloxSpectrumImageRowIsTheScanTheEDSRoomReads	real-data	the Velox example files under References/mac4DSTEM/velox-parity, which no repository commits
 PadDistanceTests.testALineAFingerDrewIsAsLongOnTheMac	real-data	the public HAADF survey image of Zenodo 10609594 under $MACEM_DATA/public/zenodo-10609594
 PadExportTwinTests.testEveryProfileTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_EXPORTS): the CSV files the iPad app wrote, played with EMSuite tools/runner
+PadPatternIndexTests.testEveryIndexTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_INDEXED): the patterns the iPad app indexed, its kept work and its CSV files, played with tools/runner; no copy of them in the repository
+PadPatternStepsTests.testEveryFileTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_STEPS): the patterns played through Tilt Plan, Powder and Thickness on iPad, the kept work and the exported files, played with EMSuite tools/runner
 PadPatternTests.testEveryPatternTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_PATTERNS): the patterns the iPad app worked on, its kept work and its CSV files, played with EMSuite tools/runner
 PadExportTwinTests.testEveryTableOfMeasurementsTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_EXPORTS): the same, for the tables of all measurements
 PadFFTTwinTests.testEverySpotTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_SPOTS): the spots CSV files the iPad app wrote, played with EMSuite tools/runner

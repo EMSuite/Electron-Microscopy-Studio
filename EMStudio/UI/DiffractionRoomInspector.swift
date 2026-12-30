@@ -495,12 +495,13 @@ private struct DiffractionIndexSection: View {
 /// The zone axis and its in-plane turn the simulated spots are drawn at: the Index section's first rows, and a Simulation document's
 /// Orientation section (#907). The zone axis commits on Return or when the field loses focus; a text that is not a zone axis is named
 /// and the last one stays.
-private struct DiffractionOrientationRows: View {
+struct DiffractionOrientationRows: View {
     let analysis: DiffractionAnalysis
     @Environment(\.undoManager) private var undoManager
     @State private var draft: String?
     @State private var refused: String?
     @FocusState private var editing: Bool
+    @State private var edit = UUID()
 
     var body: some View {
         let settings = analysis.simulation
@@ -511,6 +512,9 @@ private struct DiffractionOrientationRows: View {
                 .focused($editing)
                 .onSubmit { commit() }
                 .onChange(of: editing) { if !editing { commit() } }
+                // Index takes a zone axis still being typed first, so it never replaces the answer afterwards.
+                .onChange(of: draft) { if draft == nil { PendingEdits.forget(edit) } else { PendingEdits.register(edit, commit: commit) } }
+                .onDisappear { PendingEdits.forget(edit) }
                 .help("The beam direction [u v w]: \"[1 1 0]\", \"1 1 0\", \"110\" or \"1̄10\"")
                 .accessibilityIdentifier("diffraction.simulation.zone")
         }
