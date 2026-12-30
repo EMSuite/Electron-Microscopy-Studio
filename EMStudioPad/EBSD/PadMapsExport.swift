@@ -42,7 +42,11 @@ struct PadMapsExportMenu: View {
     private func map(_ format: FigureExport.Format) {
         let session = room.session
         export.write("\(stem) map \(PadMapsExport.fileWords(session.layer.title))", format.rawValue) { url in
-            try await PadMapsExport.write(to: url) { folder, report in await MapsRoomState().exportMap(from: session, format: format, directory: folder, report: report) }
+            try await PadMapsExport.write(to: url) { folder in
+                var said = ""
+                await MapsRoomState().exportMap(from: session, format: format, directory: folder) { said = $0 }
+                return said
+            }
             return nil
         }
     }
@@ -50,7 +54,7 @@ struct PadMapsExportMenu: View {
     private func grains() {
         let session = room.session
         export.write("\(stem) grains", "csv") { url in
-            try await PadMapsExport.write(to: url) { folder, report in await MapsRoomState().exportGrains(from: session, directory: folder, report: report) }
+            try await PadMapsExport.write(to: url) { folder in await PadMapsExport.grains(of: session, into: folder) }
             return nil
         }
     }
@@ -81,13 +85,19 @@ enum PadMapsExport {
 
     nonisolated static func fileWords(_ words: String) -> String { words.replacing("/", with: "-").replacing(":", with: "-") }
 
-    /// Lets one of the Mac's exports write into the file's folder, and gives what it wrote the file's name.
-    static func write(to url: URL, _ body: (URL, (String) -> Void) async -> Void) async throws {
+    /// Lets one of the Mac's exports write into the file's folder, and gives what it wrote the file's name. `body` answers what the export said.
+    static func write(to url: URL, _ body: @MainActor (URL) async -> String) async throws {
         let folder = url.deletingLastPathComponent()
-        var said = ""
-        await body(folder) { said = $0 }
+        let said = await body(folder)
         guard let made = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first else { throw Failure(errorDescription: said) }
         if made.lastPathComponent != url.lastPathComponent { try FileManager.default.moveItem(at: made, to: url) }
+    }
+
+    /// Writes the Mac's grain table into `folder` and answers what the export said.
+    static func grains(of session: OrientationMapSession, into folder: URL) async -> String {
+        var said = ""
+        await MapsRoomState().exportGrains(from: session, directory: folder) { said = $0 }
+        return said
     }
 
     nonisolated static func csv(_ histogram: MisorientationHistogram) -> String {

@@ -8,6 +8,7 @@
 import DiffractoOrientation
 import Foundation
 import ShellOrientation
+import ShellUndo
 import TEMCore
 import TEMSession
 import XCTest
@@ -97,7 +98,7 @@ nonisolated final class PadMapsTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let table = folder.appending(path: "a.csv")
-        try await PadMapsExport.write(to: table) { place, report in await MapsRoomState().exportGrains(from: room.session, directory: place, report: report) }
+        try await PadMapsExport.write(to: table) { await PadMapsExport.grains(of: room.session, into: $0) }
         let analysis = try XCTUnwrap(room.session.analysis), text = try String(contentsOf: table, encoding: .utf8)
         let csv = MapsRoomFormat.grainsCSV(analysis, slip: room.session.slip, loadDirection: room.session.loadDirection)
         XCTAssertTrue(text.contains(csv.trimmingCharacters(in: .newlines)))
