@@ -63,7 +63,7 @@ extension IndexingSession {
 
     /// Index refines alone (design §3): the Dictionary run is current and complete, the patterns it read can be read
     /// (`refinePlan(of:)`), and its refinement is missing, stale, stopped, failed or incomplete.
-    var refinesAlone: Bool {
+    package var refinesAlone: Bool {
         guard let base = runs[.dictionary], !isStale(of: .dictionary), base.result.isComplete, !base.endedEarly,
               refinePlan(of: base) != nil else { return false }
         guard let held = heldRefinement else { return true }
@@ -134,7 +134,7 @@ extension IndexingSession {
         let indexed = base.result
         let blocks = IndexingRefinement.blocks(rows: indexed.rowsDone, columns: indexed.scanColumns, limit: plan.rowsPerBlock)
         let isFloat32 = IndexingRefinement.isFloat32(plan.source)
-        let started = Date()
+        let started = began(after: nil)
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             // Stop cancels this task; the handler raises the flag the solver asks on its worker threads (no task runs there, so
             // `Task.isCancelled` stays false: CancellationFlag.swift).

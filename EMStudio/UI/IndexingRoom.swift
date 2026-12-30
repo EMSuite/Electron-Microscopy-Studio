@@ -299,7 +299,7 @@ struct IndexingMapPane: View {
 /// The map's key on the ground beside it (`MapWithKey`; design §3, D-SEM-96): the IPF colour key of each point group for an IPF layer, the
 /// Euler key's angle ranges for Euler, the phases' colours for the Phase layer, each with the black points no solution was found for; the
 /// colour bar of the Map Display's colormap and window for a scalar layer, with what its grey stands for.
-private struct IndexingLegend: View {
+struct IndexingLegend: View {
     let session: IndexingSession
 
     var body: some View {
@@ -543,7 +543,7 @@ struct IndexedPatternPane: View {
 /// spots: a band the solution matched solid in `MarkInk.spot` with its family on a label plate, one it did not dashed in
 /// `MarkInk.unexplained`, so the two differ by more than colour. Stroked through `SEMOverlayStyle`: every band's solid dark track first,
 /// then the lines on top, so a dashed line reads on an unbroken track and no track cuts a line where two bands cross.
-private struct DetectedBandsOverlay: View {
+struct DetectedBandsOverlay: View {
     let bands: [IndexedBand]
     let geometry: MarkGeometry
 
