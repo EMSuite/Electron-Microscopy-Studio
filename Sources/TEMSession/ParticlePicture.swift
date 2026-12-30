@@ -9,7 +9,6 @@ import CoreGraphics
 import Foundation
 import ImagoCore
 import ShellUndo
-import TEMBase
 import TEMCore
 
 /// One gesture on a region's box, from the touch to the lift.
@@ -75,7 +74,7 @@ package nonisolated extension ParticleScale {
     /// The same scale in nanometres where a pixel is far under a micrometre: "78.3 nm", not "0.0783 µm". For lengths and areas a person reads;
     /// the CSV and the density keep the image's own unit.
     var forReading: ParticleScale {
-        unit == UnitDisplay.label("um") && perPixel < 0.1 ? ParticleScale(perPixel: perPixel * 1000, unit: UnitDisplay.label("nm")) : self
+        ["\u{00B5}m", "\u{03BC}m", "um"].contains(unit) && perPixel < 0.1 ? ParticleScale(perPixel: perPixel * 1000, unit: "nm") : self
     }
 }
 

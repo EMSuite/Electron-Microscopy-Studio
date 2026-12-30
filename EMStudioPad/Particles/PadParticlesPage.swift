@@ -71,9 +71,11 @@ final class PadParticlesPage: PadRegionOwner {
         guard let canvas = box.canvas, canvas.tool != box.tool else { return }
         tool = switch canvas.tool {
         case .spot: .select
-        case .rectangle: .region
+        // The tool before the box was drawn is the Region tool itself: the other one is meant.
+        case .rectangle: tool == .region ? .select : .region
         default: .pan
         }
+        refresh()
     }
 
     func goOn() { notice = nil }

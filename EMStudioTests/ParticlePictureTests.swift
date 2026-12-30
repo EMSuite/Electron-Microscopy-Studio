@@ -7,7 +7,6 @@ import CoreGraphics
 import Foundation
 import ImagoCore
 import ShellUndo
-import TEMBase
 import TEMCore
 import TEMSession
 import XCTest
@@ -114,7 +113,7 @@ nonisolated final class ParticlePictureTests: XCTestCase {
 
     /// Red under: a length a thousand times off, or an image's own unit changed where it reads well.
     func testALengthIsReadInNanometresWhereAPixelIsSmall() throws {
-        let micro = UnitDisplay.label("um"), scale = ParticleScale(perPixel: 0.00164, unit: micro), read = scale.forReading
+        let micro = "\u{00B5}m", scale = ParticleScale(perPixel: 0.00164, unit: micro), read = scale.forReading
         XCTAssertEqual(read.unit, "nm")
         XCTAssertEqual(read.perPixel, 1.64, accuracy: 1e-12)
         let long = try XCTUnwrap(try Self.report().objects.first(where: \.isCounted))

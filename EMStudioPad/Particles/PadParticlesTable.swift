@@ -30,8 +30,8 @@ struct PadParticlesTable: View {
                 }
                 // Thousands of rows are made as they come into sight.
                 LazyVStack(spacing: 0) {
-                    ForEach(rows) { row in
-                        PadParticleRow(page: page, row: row, unit: scale.unit, isWide: isWide).id(RowID(label: row.id))
+                    ForEach(rows, id: \.rowID) { row in
+                        PadParticleRow(page: page, row: row, unit: scale.unit, isWide: isWide)
                     }
                 }
             }
@@ -75,6 +75,11 @@ struct PadParticlesTable: View {
         }
         .accessibilityIdentifier("pad.particles.order")
     }
+}
+
+private nonisolated extension ParticleRow {
+    /// The list's own identity for it, so that a row not made yet can be scrolled to.
+    var rowID: PadParticlesTable.RowID { PadParticlesTable.RowID(label: id) }
 }
 
 private struct PadParticleRow: View {

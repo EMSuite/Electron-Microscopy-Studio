@@ -54,8 +54,9 @@ struct PadImageRoom: View {
             if old == 0, new == 1 { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
         }
         // So does the first table of particles.
-        .onChange(of: particles.map { $0.analysis.report != nil }) { old, new in
-            if old == false, new == true { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
+        .onChange(of: particles.map { FoundParticles(item: $0.item.id, isThere: $0.analysis.report != nil) }) { old, new in
+            // Not on the way to another image, whose particles were found before.
+            if let old, let new, old.item == new.item, !old.isThere, new.isThere { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
         }
     }
 
@@ -122,6 +123,11 @@ struct PadImageRoom: View {
                 .disabled(page.measurements.marks.isEmpty)
                 .accessibilityIdentifier("pad.image.export.measurements")
         }
+    }
+
+    private nonisolated struct FoundParticles: Equatable {
+        let item: OpenItem.ID
+        let isThere: Bool
     }
 
     /// The image on screen in the FFT step; nil in the others.
