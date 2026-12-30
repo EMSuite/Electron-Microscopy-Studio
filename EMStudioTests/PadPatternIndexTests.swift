@@ -6,6 +6,7 @@
 //
 
 import CoreGraphics
+import FormatoCore
 import Foundation
 import ImagoCore
 import TEMCore
@@ -44,6 +45,8 @@ nonisolated final class PadPatternIndexTests: XCTestCase {
 }
 
 #if os(iOS)
+import ShellCanvas
+
 extension PadPatternIndexTests {
     /// Red under: a need named after one the Mac names first, or the verb Index offered while one is open.
     @MainActor func testIndexAsksForWhatIsMissing() async throws {
