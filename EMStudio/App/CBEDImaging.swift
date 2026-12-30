@@ -76,94 +76,29 @@ extension AppState {
     /// edge must hold (none for an atom model); or why there is none, in the order a person fixes them: no phase or model, a refused
     /// specimen, no beam energy, no semiangle, a hand tilt past the small-angle range. The key carries the hand tilt (`cbedTilt`).
     /// The section, Show CBED Pattern and the door read this one.
-    func cbedRun(of simulation: OpenItem) -> Result<CBEDRunInputs, CBEDRefusal> {
-        let analysis = simulation.diffraction, model = simulation.multislice
-        let crystal = analysis.simulatedPhase, zoneAxis = analysis.simulation.zoneAxis
-        guard let source = model.runIdentity(crystal: crystal) else { return .failure(CBEDRefusal(sentence: "Add a phase to simulate.")) }
-        let built: SimulationSpecimen.Built
-        switch model.specimen(crystal: crystal, zoneAxis: zoneAxis) {
-        case .failure(let refusal): return .failure(CBEDRefusal(sentence: refusal.sentence))
-        case .success(let specimen): built = specimen
-        }
-        guard let volts = analysis.typedBeamKV.map({ $0 * 1000 }) else { return .failure(CBEDRefusal(sentence: "Type the beam energy to simulate.")) }
-        let shortestG = cbedShortestG(of: simulation)
-        guard let semiangle = simulation.cbed.semiangle(shortestG: shortestG, volts: volts) else {
-            return .failure(CBEDRefusal(sentence: model.atomModel != nil ? SimulationModel.modelFitDiscsSentence
-                                            : "Type the convergence semiangle: this zone has no reflection for Fit Discs."))
-        }
-        let tilt = cbedTilt(of: simulation, built: built) ?? .zero
-        if let sentence = CBEDTilt.refusal(tilt, zoneAxis: zoneAxis) { return .failure(CBEDRefusal(sentence: sentence)) }
-        let key = simulation.cbed.key(source: source, zoneAxis: model.sourceZoneAxis(zoneAxis),
-                                      maximumStrain: model.maximumStrain(crystal: crystal, zoneAxis: zoneAxis), volts: volts,
-                                      semiangleMrad: semiangle, tiltMrad: tilt)
-        return .success(CBEDRunInputs(key: key, built: built, specimen: model.sourceName(crystal: crystal, zoneAxis: zoneAxis) ?? source,
-                                      shortestG: shortestG))
-    }
-
-    /// The beam tilt (x, y) along the slab's box, mrad, of the orientation drawn on `simulation` by hand (`CBEDTilt.tilt`): zero
-    /// when it was not turned by hand (a typed zone axis, an Index solution); nil for an atom model (its beam axis is the model's)
-    /// or a beam 90° or more off the zone. `built` is the specimen of the run.
-    func cbedTilt(of simulation: OpenItem, built: SimulationSpecimen.Built) -> SIMD2<Double>? {
-        let analysis = simulation.diffraction
-        guard simulation.multislice.atomModel == nil else { return nil }
-        guard analysis.isTurnedByHand else { return .zero }
-        guard let drawn = analysis.drawnOrientation,
-              let slab = try? CrystalOrientation(zoneAxis: analysis.simulation.zoneAxis, inPlaneAngle: built.inPlaneAngle,
-                                                 cell: analysis.crystal.structure.cell)
-        else { return nil }
-        return CBEDTilt.tilt(of: drawn, slab: slab)
-    }
+    func cbedRun(of simulation: OpenItem) -> Result<CBEDRunInputs, CBEDRefusal> { simulation.cbedDocument.run() }
 
     /// The beam tilt the next run of `simulation` takes, mrad, while its specimen builds (`cbedTilt(of:built:)`); nil without one.
-    func cbedTilt(of simulation: OpenItem) -> SIMD2<Double>? {
-        let analysis = simulation.diffraction
-        guard case .success(let built) = simulation.multislice.specimen(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis)
-        else { return nil }
-        return cbedTilt(of: simulation, built: built)
-    }
+    func cbedTilt(of simulation: OpenItem) -> SIMD2<Double>? { simulation.cbedDocument.tilt }
 
     /// The zero-order zone's shortest reflection, 1/Å, that Fit Discs keeps apart (`DiffractionAnalysis.shortestZeroOrderG`); nil
     /// while an atom model is the source: it has no reflection list, so Fit Discs refuses and the semiangle is the typed one (#953).
-    func cbedShortestG(of simulation: OpenItem) -> Double? {
-        guard simulation.multislice.atomModel == nil else { return nil }
-        return simulation.diffraction.shortestZeroOrderG()
-    }
+    func cbedShortestG(of simulation: OpenItem) -> Double? { simulation.cbedDocument.shortestG }
 
     /// Why the CBED pattern's Simulate cannot run for `simulation`: `cbedRun`'s refusal, an edge that cuts the discs off, a run estimated
     /// past 15 min (`CBEDRun.Plan.longRunSentence`, #1078), another document's run. The section and the door read this one.
-    func cbedBlocker(of simulation: OpenItem) -> String? {
-        switch cbedRun(of: simulation) {
-        case .failure(let refusal): return refusal.sentence
-        case .success(let run):
-            if let sentence = CBEDRun.edgeSentence(edgeMrad: simulation.cbed.settings.edgeMrad, semiangleMrad: run.key.semiangleMrad,
-                                                   shortestG: run.shortestG, volts: run.key.volts) { return sentence }
-            if let sentence = (try? CBEDRun.plan(run.built, settings: simulation.cbed.settings, volts: run.key.volts))?.longRunSentence {
-                return sentence
-            }
-            return simulation.cbed.blocker
-        }
-    }
+    func cbedBlocker(of simulation: OpenItem) -> String? { simulation.cbedDocument.blocker }
 
     /// The plan of a run of `simulation`'s CBED settings before it runs (the box the angular step needs); nil while there is no
     /// specimen or beam energy.
-    func cbedPlan(of simulation: OpenItem) -> CBEDRun.Plan? {
-        let analysis = simulation.diffraction
-        guard let volts = analysis.typedBeamKV.map({ $0 * 1000 }),
-              case .success(let built) = simulation.multislice.specimen(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis)
-        else { return nil }
-        return try? CBEDRun.plan(built, settings: simulation.cbed.settings, volts: volts)
-    }
+    func cbedPlan(of simulation: OpenItem) -> CBEDRun.Plan? { simulation.cbedDocument.plan }
 
     /// Runs the probe for `simulation`'s specimen (the atom model, else the phase down its axis) and settings at the document's beam
     /// energy, then draws the pattern into its item.
     func computeCBEDPattern(of simulation: OpenItem) async {
         // The pattern's Simulate is off and says why for each refusal (`cbedBlocker`).
-        guard case .success(let run) = cbedRun(of: simulation) else { return }
-        let analysis = simulation.diffraction
-        let origin = CBEDModel.Origin(crystal: simulation.multislice.atomModel == nil ? analysis.crystal : nil,
-                                      zoneAxis: analysis.simulation.zoneAxis, beamKV: analysis.typedBeamKV,
-                                      inPlaneDegrees: run.built.inPlaneAngle * 180 / .pi, tiltMrad: run.key.tiltMrad)
-        await simulation.cbed.update(run.key, built: run.built, specimen: run.specimen, shortestG: run.shortestG, origin: origin)
+        guard case .success = cbedRun(of: simulation) else { return }
+        await simulation.cbedDocument.compute()
         // Settings undone while it ran have the patterns before; these wait for a redo.
         if !takeKeptCBED(of: simulation) { refreshCBEDPattern(of: simulation) }
     }
@@ -172,7 +107,7 @@ extension AppState {
     /// Returns whether there were any.
     @discardableResult
     func takeKeptCBED(of simulation: OpenItem) -> Bool {
-        guard simulation.cbed.hasKept, case .success(let run) = cbedRun(of: simulation), simulation.cbed.takeKept(run.key) else { return false }
+        guard simulation.cbedDocument.takeKept() else { return false }
         refreshCBEDPattern(of: simulation)
         return true
     }
@@ -206,7 +141,7 @@ extension AppState {
     func refreshCBEDPattern(of simulation: OpenItem, thicknessOnly: Bool = false) {
         let url = DemoDocuments.cbedURL(of: simulation.url)
         guard let held = pairedItem(at: url), let image = simulation.cbed.image(name: url.lastPathComponent) else { return }
-        if !thicknessOnly, let origin = simulation.cbed.origin { Self.draw(origin, on: held.item.diffraction) }
+        if !thicknessOnly, let origin = simulation.cbed.origin { CBEDDocument.draw(origin, on: held.item.diffraction) }
         let canvas = Self.canvas(for: image)
         held.state.openItems.showComputed(held.item, OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(),
                                                                  url: held.item.url,
@@ -215,34 +150,4 @@ extension AppState {
         // The open's line was written for the placeholder (64 × 64 px): say the pattern's size and scale (#1005).
         held.state.restateOpenedLine(of: held.item, image: image)
     }
-
-    private static func draw(_ origin: CBEDModel.Origin, on target: DiffractionAnalysis) {
-        target.typedBeamKV = origin.beamKV
-        guard let crystal = origin.crystal else {
-            target.simulation.isShown = false
-            return
-        }
-        if target.crystal != crystal { target.setCrystal(crystal) }
-        target.setZoneAxis(origin.zoneAxis)
-        target.setTurn(degrees: origin.inPlaneDegrees)
-        if origin.tiltMrad != .zero, let slab = target.drawnOrientation {
-            target.turnByHand(to: CBEDTilt.orientation(slab: slab, tiltMrad: origin.tiltMrad))
-        }
-        target.simulation.isShown = true
-    }
-}
-
-/// What a CBED run is made of (`AppState.cbedRun`).
-struct CBEDRunInputs {
-    let key: CBEDModel.RunKey
-    let built: SimulationSpecimen.Built
-    /// The name the pattern carries: the phase down its axis, or the model along its beam axis.
-    let specimen: String
-    /// The zone's shortest reflection, 1/Å, the edge must hold; nil for an atom model.
-    let shortestG: Double?
-}
-
-/// Why a CBED run cannot start, in the room's words.
-struct CBEDRefusal: Error, Equatable {
-    let sentence: String
 }

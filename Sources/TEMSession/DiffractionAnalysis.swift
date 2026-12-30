@@ -541,7 +541,7 @@ package final class DiffractionAnalysis {
         return "Show the specimen's phase under Phases (Add Phase… opens a CIF or the Materials Project): the standard \(standard.name) only calibrates"
     }
 
-    package func crystalRefused(_ words: String) { cifRefusal = words }
+    package func crystalRefused(_ words: String?) { cifRefusal = words }
 
     /// Another crystal: Index's answer and orientation were the old crystal's.
     private func dropIndex() {

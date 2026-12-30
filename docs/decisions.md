@@ -1433,6 +1433,14 @@ A simulation is no file yet, so `PadSimulations` keeps its own open items and pa
 document's own recorders, the Mac's, and every number and picture comes from `STEMDocument`. What iPadOS asks of a long run (no locking, a stop
 in the background, memory given back) hangs on the room and not on its view: a run goes on while another room's file is on screen.
 
+## The other four simulation steps on iPad share the STEM step's document (30 December 2026)
+
+Crystal, Diffraction, HRTEM and CBED are steps of the page the STEM step began. What a CBED run is made of, why there is none, and what is
+said of an HRTEM or CBED picture moved from the Mac's `AppState` into `CBEDDocument` and `HRTEMDocument`, so both apps ask one source.
+A finger cannot hold a tenth of a degree, so a crystal dragged on iPad comes to rest on a zone axis within 3 degrees (`ZoneAxisSettling`); the
+Tilt tool on a pattern does not settle, and is the way to a small tilt. A crystal keeps its own vibration amplitudes when another one is chosen, because
+an element without an amplitude would stand still unnoticed.
+
 ## 2026-12-30 — The EDS room on iPad keeps the Mac's state and has three steps (#1302)
 
 **What.** `PadEDS` owns a Mac `AppState` of which only the EDS room is used, so elements, fit, kept work, SEM additions and exports are the Mac's own
