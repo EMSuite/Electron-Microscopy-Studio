@@ -102,7 +102,16 @@ final class PadPatternPage: Identifiable {
         guard let image else { return }
         analysis.bind(image)
         analysis.findCentreOnOpen(image)
+        openLit()
         await view.show(image: image, generation: item.session.generation, analysis: analysis)
+    }
+
+    /// On the Mac's automatic window a strong beam leaves faint rings black, and here the ring is dragged by eye onto them: a measured pattern
+    /// opens on its 1st to 99th percentile, brightened. Once: the person goes on from there. Display only.
+    private func openLit() {
+        guard view.presentation.defaultQuantiles == DiffractionViewState.automaticWindow else { return }
+        view.presentation.defaultQuantiles = 0.01 ... 0.99
+        view.presentation.gamma = 2
     }
 
     // MARK: The canvas

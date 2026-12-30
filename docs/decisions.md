@@ -1412,16 +1412,17 @@ used to need the same three files.
 
 **What would reverse it.** People who open a file in two rooms at once, an image and its spectra. Then the window needs a way to choose between them.
 
-## 2026-12-29 — A diffraction pattern on iPad opens as on the Mac, and its ring is dragged by a point (#1308)
+## 2026-12-29 — A diffraction pattern on iPad opens lit, and its ring is dragged by a point (#1308)
 
 **What.** On iPad the file's reciprocal axes, or the switch Diffraction Pattern in Settings, take a picture to the Diffraction room, and a
 file with a ring, a spot or a scale kept from there opens in it again. The first step is Calibrate: the beam found, the scale from a standard's
 ring, and the spacing of rings and spots; Index and Thickness say that they are not on iPad yet. The ring in hand hangs on the pattern's
-centre and one point of the ring, and dragging the centre leaves that point where it is. Contrast, every fit, the table, the CSV and the
-figure are the Mac's.
+centre and one point of the ring, and dragging the centre leaves that point where it is. A measured pattern opens on its 1st to 99th
+percentile with gamma 2. Every fit, the table, the CSV and the figure's numbers are the Mac's.
 
 **Why.** A fingertip covers the two circles of an annulus the Mac draws, so one circle is dragged and the fit looks a twelfth of the radius
-to each side; Search sets it otherwise. A pattern is an image to the readers and to the library, so both rooms share the open files
+to each side; Search sets it otherwise. On the Mac's window (0 to 99.8 %) the rings of the public gold pattern `au_xgrating_20cm.tif` are black
+beside the beam, and nobody can drag a circle onto a ring they do not see. A pattern is an image to the readers and to the library, so both rooms share the open files
 (`PadImages`), and the switch between them needs no second read.
 
 **What would reverse it.** A ring of the shared canvas's own.
