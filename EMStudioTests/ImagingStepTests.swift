@@ -1,6 +1,6 @@
 //
 //  ImagingStepTests.swift
-//  The Imaging workspace's steps (#1345): Measure, Particles and FFT, Simulate first for a simulated image; each with its line, its tick
+//  The Imaging workspace's steps (#1345): Measure, Particles, Atom Columns (#1443) and FFT, Simulate first for a simulated image; each with its line, its tick
 //  and its verb in the toolbar; the inspector's sections of a step; the step belongs to the file it was chosen for.
 //  Red before: the sidebar listed the rooms Image and FFT, Show Objects and Find Spots were buttons in the inspector, and neither room
 //  had a verb.
@@ -20,9 +20,9 @@ nonisolated final class ImagingStepTests: XCTestCase {
 
     /// Mutation: Simulate offered for a recorded image; FFT before Particles.
     func testTheStepsPerKindOfImage() {
-        XCTAssertEqual(ImagingStep.steps(.measured), [.measure, .particles, .fft])
-        XCTAssertEqual(ImagingStep.steps(.hrtem), [.simulate, .measure, .particles, .fft])
-        XCTAssertEqual(ImagingStep.steps(.stem), [.simulate, .measure, .particles, .fft])
+        XCTAssertEqual(ImagingStep.steps(.measured), [.measure, .particles, .columns, .fft])
+        XCTAssertEqual(ImagingStep.steps(.hrtem), [.simulate, .measure, .particles, .columns, .fft])
+        XCTAssertEqual(ImagingStep.steps(.stem), [.simulate, .measure, .particles, .columns, .fft])
     }
 
     /// Every section an image has is reached from one of its steps, and no step shows a section twice.
@@ -38,6 +38,7 @@ nonisolated final class ImagingStepTests: XCTestCase {
             XCTAssertEqual(reached, Set(ImageSections.order(kind)), "\(kind)")
         }
         XCTAssertEqual(ImagingStep.particles.mainSections(.measured), [.images, .stack, .particles], "what the count needs, first")
+        XCTAssertEqual(ImagingStep.columns.mainSections(.measured), [.images, .stack, .columns])
         XCTAssertEqual(ImagingStep.simulate.mainSections(.stem), [.stem])
         XCTAssertTrue(ImagingStep.fft.mainSections(.measured).isEmpty, "the FFT room has its own sections")
     }
@@ -56,6 +57,16 @@ nonisolated final class ImagingStepTests: XCTestCase {
         XCTAssertEqual(particles(24, current: false), .init(isDone: false, line: "Settings changed: show again"))
         XCTAssertEqual(particles(24, running: true), .init(isDone: false, line: "Finding…"))
         XCTAssertEqual(particles(nil, failed: true), .init(isDone: false, line: "Could not be found"))
+        func columns(_ found: Int?, running: Bool = false, current: Bool = true, failed: Bool = false, sound: Bool = true) -> ImagingStep.Standing {
+            ImagingStep.columnsStanding(found: found, isRunning: running, isCurrent: current, failed: failed, isSound: sound)
+        }
+        XCTAssertEqual(columns(nil, current: false), .init(isDone: false, line: "Not found yet"))
+        XCTAssertEqual(columns(1007), .init(isDone: true, line: "1007 columns"))
+        XCTAssertEqual(columns(1), .init(isDone: true, line: "1 column"))
+        XCTAssertEqual(columns(40, sound: false), .init(isDone: false, line: "40 columns"), "no tick for columns that repeat in no direction")
+        XCTAssertEqual(columns(1007, current: false), .init(isDone: false, line: "Settings changed: find again"))
+        XCTAssertEqual(columns(1007, running: true), .init(isDone: false, line: "Finding…"))
+        XCTAssertEqual(columns(nil, failed: true), .init(isDone: false, line: "Could not be found"))
         XCTAssertEqual(ImagingStep.fftStanding(spots: 0, isRunning: false), .init(isDone: false, line: "No spots yet"))
         XCTAssertEqual(ImagingStep.fftStanding(spots: 1, isRunning: false), .init(isDone: true, line: "1 spot"))
         XCTAssertEqual(ImagingStep.fftStanding(spots: 29, isRunning: false), .init(isDone: true, line: "29 spots"))
@@ -73,7 +84,8 @@ nonisolated final class ImagingStepTests: XCTestCase {
         let steps = ImagingStep.steps(.measured)
         XCTAssertEqual(ImagingStep.measure.neighbour(forward: true, in: steps) { _ in true }, .particles)
         XCTAssertEqual(ImagingStep.measure.neighbour(forward: false, in: steps) { _ in true }, .fft)
-        XCTAssertEqual(ImagingStep.particles.neighbour(forward: true, in: steps) { $0 != .fft }, .measure)
+        XCTAssertEqual(ImagingStep.particles.neighbour(forward: true, in: steps) { $0 != .columns && $0 != .fft }, .measure)
+        XCTAssertEqual(ImagingStep.particles.neighbour(forward: true, in: steps) { _ in true }, .columns)
         XCTAssertNil(ImagingStep.measure.neighbour(forward: true, in: steps) { _ in false })
     }
 
@@ -145,6 +157,7 @@ nonisolated final class ImagingStepTests: XCTestCase {
         let names = Set(MacTEMAgentDoor.allTools.map(\.name))
         XCTAssertTrue(names.contains("set_imaging_step"))
         XCTAssertEqual(AgentDoorCoverage.toolbarVerbs["Image · Particles step · Show Objects"], .tool("set_particles"))
+        XCTAssertEqual(AgentDoorCoverage.toolbarVerbs["Image · Atom Columns step · Find Columns"], .tool("set_atom_columns"))
         XCTAssertEqual(AgentDoorCoverage.toolbarVerbs["FFT · Find Spots"], .tool("set_fft_spots"))
     }
 }

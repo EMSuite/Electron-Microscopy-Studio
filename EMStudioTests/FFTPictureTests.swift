@@ -20,7 +20,7 @@ nonisolated final class FFTPictureTests: XCTestCase {
 
     /// Red under: half a pixel lost between the canvas and the image, or a column taken for a row.
     func testARegionAndItsBoxAreTheSamePixels() {
-        XCTAssertEqual(FFTBoxGesture.box(of: start), [CGPoint(x: 200, y: 100), CGPoint(x: 264, y: 164)])
+        XCTAssertEqual(start.canvasBox, [CGPoint(x: 200, y: 100), CGPoint(x: 264, y: 164)])
         for (corner, at) in corners {
             let gesture = FFTBoxGesture(start: start, handle: at)
             XCTAssertEqual(gesture.grip, .resize(corner))

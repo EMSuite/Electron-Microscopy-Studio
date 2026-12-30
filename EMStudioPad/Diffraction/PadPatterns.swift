@@ -13,40 +13,6 @@ import TEMCore
 import TEMSession
 
 extension PadImages {
-    /// Follows the work on every pattern. Particles and FFT are not kept on iPad yet, so their part is left out.
-    func keepPatterns() {
-        let followMarks = items.onFirstRead, leaveMarks = items.onClose
-        items.onFirstRead = { [weak self] item in
-            followMarks?(item)
-            guard let self, item.keepsWork else { return }
-            let restore: (ImageWork, WorkBlobs) -> Task<Void, Never>? = { [weak self, weak item] saved, _ in
-                guard let self, let item else { return nil }
-                // Work on a pattern was kept with the file: it is one, whatever is deleted from here on.
-                if saved.isOnPattern, saidPattern[item.id] == nil { saidPattern[item.id] = true }
-                return item.restore(saved, in: items)
-            }
-            work.follow(.image(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent, section: item.workSection,
-                        read: { [weak item] in item?.patternWork }, complete: restore, restore: restore)
-        }
-        items.onClose = { [weak self] item in
-            self?.work.leave(.image(item.id))
-            leaveMarks?(item)
-        }
-        items.onStep = { [weak self] item, model, outcome in
-            let shown: PadPatternStep?
-            switch model {
-            case .diffraction: shown = nil
-            case .holder: shown = .tiltPlan
-            case .powder: shown = .powder
-            default: return
-            }
-            guard let self else { return }
-            show(item.id, asPattern: true)
-            comeForward()
-            patterns[item.id]?.stepped(outcome, in: shown)
-        }
-    }
-
     /// Whether the file is a diffraction pattern: as the person or the work kept with it said, else as the file says.
     func isPattern(_ item: OpenItem) -> Bool {
         if let said = saidPattern[item.id] { return said }
@@ -88,25 +54,16 @@ extension PadImages {
 
     /// What closing the file loses of a pattern, in words: it could not be written. Nil where all is kept. Asks the disk.
     func lostPattern(of item: OpenItem) -> String? {
-        guard item.patternWork != nil else { return nil }
+        guard item.work?.isOnPattern == true else { return nil }
         work.flush(.image(item.id))
         return work.isKeeping(.image(item.id)) && work.isOnDisk(.image(item.id)) ? nil
             : "The work on this pattern could not be kept and is lost."
     }
 }
 
-private extension ImageWork {
+extension ImageWork {
     /// Whether any of it was done in the Diffraction room.
     var isOnPattern: Bool { diffraction != nil || holder != nil || powder != nil }
-}
-
-private extension OpenItem {
-    var patternWork: ImageWork? {
-        guard var kept = work, kept.isOnPattern else { return nil }
-        kept.fft = nil
-        kept.particles = nil
-        return kept
-    }
 }
 
 /// The room of the open images: a pattern has its own screen.

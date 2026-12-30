@@ -13,6 +13,7 @@ import DiffractoGeometry
 import Foundation
 import TEMBase
 import TEMCore
+import TEMSession
 import XCTest
 @testable import EMStudio
 

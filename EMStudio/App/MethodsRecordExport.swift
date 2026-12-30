@@ -5,7 +5,7 @@
 //        the room's exports carry inside them (#817, `ExportMethods`), with "methods-record" as its export kind and nothing drawn.
 //        The agent door's `get_methods_record` returns the same record and paragraph.
 //
-//        WHICH RESULT: the Image room's file (its source and the measurements' lineage);
+//        WHICH RESULT: the Image room's file (its source and the measurements' lineage), or its atom columns in their step;
 //        the FFT room's transform on screen, with its measured spots when there are some; the Diffraction room's centre, scale and
 //        readout once a ring or a spot is measured; the EELS room's method once a stage ran; the EDS room's fit; the Patterns
 //        room's dataset and processing, the Indexing room's run, the Maps room's map, grains and texture (the SEM session's rows,
@@ -80,6 +80,10 @@ enum MethodsRecordExport {
         let origin = source(of: item, image: image, software: software)
         switch appState.navigation.workspaceArea {
         case .image:
+            // In the Atom Columns step the columns are the result.
+            if appState.imageRoomStep == .columns, let record = ExportSnapshot.columnsRecord(of: item.columns, source: origin, exportKind: exportKind) {
+                return record
+            }
             var record = ExportMethods.imageRecord(app: app, exportKind: exportKind, source: origin, lineage: item.measurements.lineage,
                                                    drawn: [])
             record.room = appState.navigation.workspaceArea.rawValue

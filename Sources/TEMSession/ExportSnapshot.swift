@@ -52,9 +52,11 @@ package nonisolated struct ExportImageSnapshot: Sendable {
     /// The image's folder, where the panel opens.
     package let directory: URL?
     package let message: String
-    package let defaults: ExportImageDefaults
+    package var defaults: ExportImageDefaults
     /// The methods record the PNG carries (#817), its `drawn` set at the write from the options; nil for an image read from no file.
     package var methods: MethodsRecord?
+    /// The Atom Columns step's marks, when the export is asked for in that step.
+    package var columns: ColumnFigure?
 
     package init(source: ExportSource, display: ImageExport.Display, marks: [ImageExport.Mark], defaultName: String, directory: URL?, message: String,
                  defaults: ExportImageDefaults, methods: MethodsRecord? = nil) {
@@ -76,8 +78,8 @@ extension ExportImageSnapshot {
     package nonisolated func write(to url: URL, options: ImageExport.Options, leaveOutFileNames: Bool = false) async throws -> ImageExport.Rendered {
         let named = ExportSnapshot.named(source: source, methods: methods, leaveOutFileNames: leaveOutFileNames)
         var record = named.methods
-        record?.drawn = ExportSnapshot.drawn(options: options, hasMarks: !marks.isEmpty)
-        return try await ImageExport.export(source: named.source, display: display, marks: marks, options: options, methods: record,
+        record?.drawn = ExportSnapshot.drawn(options: options, hasMarks: !marks.isEmpty, columns: columns)
+        return try await ImageExport.export(source: named.source, display: display, marks: marks, columns: columns, options: options, methods: record,
                                             to: url)
     }
 
@@ -87,9 +89,9 @@ extension ExportImageSnapshot {
                                  leaveOutFileNames: Bool = false) async throws -> (scene: FigureScene, barLeftOut: Bool) {
         let named = ExportSnapshot.named(source: source, methods: methods, leaveOutFileNames: leaveOutFileNames)
         var record = named.methods
-        record?.drawn = ExportSnapshot.drawn(options: options, hasMarks: !marks.isEmpty)
+        record?.drawn = ExportSnapshot.drawn(options: options, hasMarks: !marks.isEmpty, columns: columns)
         record?.exportKind = "image-figure-\(format.rawValue)"
-        return try await FigureExport.export(source: named.source, display: display, marks: marks, options: options, width: width,
+        return try await FigureExport.export(source: named.source, display: display, marks: marks, columns: columns, options: options, width: width,
                                              format: format, methods: record, to: url)
     }
 }
@@ -162,9 +164,10 @@ package enum ExportSnapshot {
     }
 
     /// What an Image room PNG draws, as its methods record says it: the image as displayed, the scale bar and the marks when drawn.
-    package nonisolated static func drawn(options: ImageExport.Options, hasMarks: Bool) -> [String] {
+    package nonisolated static func drawn(options: ImageExport.Options, hasMarks: Bool, columns: ColumnFigure? = nil) -> [String] {
         var drawn = ["the image as displayed (window, gamma and colormap)"]
         if options.scaleBar { drawn.append("a scale bar") }
+        if options.marks, let columns { drawn.append(columns.what) }
         if options.marks, hasMarks { drawn.append("the measurement marks") }
         return drawn
     }
@@ -194,6 +197,31 @@ package enum ExportSnapshot {
         return ExportMethods.source(ExportSource(image: image, software: software), byteCount: Int(identity.byteSize),
                                     fingerprint: identity.pixelSHA256, kind: "image")
     }
+
+    // MARK: Tables
+
+    /// `text` (a CSV of the selected file's image) with its methods record inside (#817), the record made from the file's source by
+    /// `record`; the text as it was when the image is not the selected file's or the file was read from nothing (a demo in memory).
+    package static func embeddingMethods(in text: String, of image: CalibratedImage, openItems: OpenItems, software: String = softwareName(),
+                                         record: (MethodsRecord.Software, MethodsRecord.Source) -> MethodsRecord) -> String {
+        guard let item = openItems.selected, item.session.image?.fileName == image.fileName,
+              let source = imageSource(of: item, image: image, software: software) else {
+            return text
+        }
+        return (try? ExportMethods.embedding(withMadeSteps(record(methodsApp(), source), of: item), inText: text)) ?? text
+    }
+
+    /// The Particles section's CSV with its methods record inside (#817).
+    package static func particlesCSV(_ report: ParticleReport, image: CalibratedImage, openItems: OpenItems) -> String {
+        let text = ParticleFormat.csv(report, scale: ParticleCompute.scale(of: image), fileName: image.fileName)
+        return embeddingMethods(in: text, of: image, openItems: openItems) {
+            ExportMethods.particleRecord(app: $0, source: $1, settings: report.settings, thresholdValue: report.thresholdValue,
+                                         summary: report.summary, databarRows: report.databarRows)
+        }
+    }
+
+    /// The name Particles CSV offers: "<image name> particles".
+    package nonisolated static func particlesName(fileName: String) -> String { (fileName as NSString).deletingPathExtension + " particles" }
 
     // MARK: Names
 
@@ -322,13 +350,13 @@ package enum ExportSnapshot {
     /// is not its image's size (never both in a real item: one read publishes both), or a side is above `ImageExport.maximumSide`
     /// (`imageRefusal(in:)` names that one first).
     package static func imageSnapshot(image: CalibratedImage, url: URL?, presentation: ImagePresentation,
-                              measurements: ImageMeasurements, software: String) -> ExportImageSnapshot? {
+                              measurements: ImageMeasurements, drawsMarks: Bool = true, software: String) -> ExportImageSnapshot? {
         guard let canvas = presentation.canvas, canvas.width == image.width, canvas.height == image.height,
               // A size the PNG cannot have gets no snapshot: its display values would be built only to be refused (#639).
               refusal(width: image.width, height: image.height) == nil else {
             return nil
         }
-        let marks = measurements.marks
+        let marks = drawsMarks ? measurements.marks : []
         return ExportImageSnapshot(
             source: ExportSource(image: image, software: software),
             display: display(canvas: canvas, presentation: presentation),
@@ -366,11 +394,24 @@ package enum ExportSnapshot {
     }
 
     /// One item's snapshots: its own owners and nothing else.
-    package static func imageSnapshot(of item: OpenItem, software: String = softwareName()) -> ExportImageSnapshot? {
+    /// `showingColumns`: the Atom Columns step is in front, so its marks are part of the picture and its search part of the record.
+    /// `drawsMarks`: false where the screen does not show the measuring marks in that step (iPad).
+    package static func imageSnapshot(of item: OpenItem, showingColumns: Bool = false, drawsMarks: Bool = true,
+                                      software: String = softwareName()) -> ExportImageSnapshot? {
         guard let image = item.session.image,
               var snapshot = imageSnapshot(image: image, url: item.fileURL, presentation: item.presentation,
-                                           measurements: item.measurements, software: software) else { return nil }
+                                           measurements: item.measurements, drawsMarks: drawsMarks, software: software) else { return nil }
         snapshot.methods = imageMethods(of: item, image: image, exportKind: "image-png", drawn: [], software: software)
+        if showingColumns, let figure = item.columns.figure {
+            snapshot.columns = figure
+            snapshot.defaults.offersMarks = true
+            if let source = snapshot.methods?.sources.first,
+               let record = columnsRecord(of: item.columns, source: source, exportKind: "image-png") {
+                snapshot.methods?.references += record.references
+                snapshot.methods?.steps += record.steps
+                snapshot.methods?.results += record.results
+            }
+        }
         return snapshot
     }
 
@@ -384,8 +425,8 @@ package enum ExportSnapshot {
     }
 
     /// The window's selected item's: an export is of the file on screen, never of another open one.
-    package static func imageSnapshot(in openItems: OpenItems, software: String = softwareName()) -> ExportImageSnapshot? {
-        openItems.selected.flatMap { imageSnapshot(of: $0, software: software) }
+    package static func imageSnapshot(in openItems: OpenItems, showingColumns: Bool = false, software: String = softwareName()) -> ExportImageSnapshot? {
+        openItems.selected.flatMap { imageSnapshot(of: $0, showingColumns: showingColumns, software: software) }
     }
 
     package static func profileSnapshot(in openItems: OpenItems, software: String = softwareName()) -> ExportProfileSnapshot? {

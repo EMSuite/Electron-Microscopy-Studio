@@ -20,7 +20,7 @@ import UniformTypeIdentifiers
 /// One file a room can write.
 nonisolated enum RoomExport: Hashable, Identifiable {
     // Image
-    case imageFigure, profile, particles, drift, imageTIFF
+    case imageFigure, profile, particles, columns(ColumnTableFile), drift, imageTIFF
     // Diffraction
     case diffractionFigure, readout, spots, tiltList, powderCSV, powderXY, phaseCIF
     // FFT
@@ -57,6 +57,7 @@ nonisolated enum RoomExport: Hashable, Identifiable {
         case .maps(let kind): "maps.\(kind.rawValue)"
         case .profile: "profile"
         case .particles: "particles"
+        case .columns(let table): "atomColumns.\(table.rawValue)"
         case .drift: "drift"
         case .imageTIFF: "tiff"
         case .readout: "readout"
@@ -82,6 +83,9 @@ nonisolated enum RoomExport: Hashable, Identifiable {
         case .imageFigure, .diffractionFigure: "Export Figure…"
         case .profile: "Export Profile…"
         case .particles: "Export Particles CSV…"
+        case .columns(.columns): "Export Atom Columns CSV…"
+        case .columns(.distances): "Export Column Distances CSV…"
+        case .columns(.strain): "Export Column Strain CSV…"
         case .drift: "Export Drift CSV…"
         case .imageTIFF: "Export TIFF…"
         case .readout: "Export Readout CSV…"
@@ -126,7 +130,7 @@ nonisolated enum RoomExport: Hashable, Identifiable {
     var group: Group {
         switch self {
         case .imageFigure, .diffractionFigure, .transform: .figure
-        case .profile, .particles, .drift, .readout, .spots, .tiltList, .powderCSV, .radialProfile, .measuredSpots, .results: .table
+        case .profile, .particles, .columns, .drift, .readout, .spots, .tiltList, .powderCSV, .radialProfile, .measuredSpots, .results: .table
         case .imageTIFF, .powderXY, .phaseCIF, .sessionReport, .hyperSpy, .hyperSpyCoreLoss, .methodsRecord: .data
         case .eds(let kind):
             switch kind {
@@ -166,7 +170,8 @@ nonisolated enum RoomExport: Hashable, Identifiable {
     static func listed(in area: WorkspaceArea, hasCoreLoss: Bool = false) -> [RoomExport] {
         let all: [RoomExport]
         switch area {
-        case .image: all = [.imageFigure, .profile, .particles, .drift, .results, .imageTIFF, .hyperSpy, .methodsRecord]
+        case .image:
+            all = [.imageFigure, .profile, .particles] + ColumnTableFile.allCases.map { .columns($0) } + [.drift, .results, .imageTIFF, .hyperSpy, .methodsRecord]
         case .diffraction:
             all = [.diffractionFigure, .readout, .spots, .tiltList, .powderCSV, .results, .powderXY, .phaseCIF, .hyperSpy, .methodsRecord]
         case .fft: all = [.transform, .radialProfile, .measuredSpots, .results, .methodsRecord]
@@ -211,6 +216,8 @@ enum RoomExportList {
             return ExportSnapshot.availability(of: appState).profile ? nil : "Select a profile line first"
         case .particles:
             return appState.openItems.selected?.particles.report != nil ? nil : "Show Objects in the Particles step first"
+        case .columns(let table):
+            return appState.openItems.selected.map { table.blocker($0.columns) } ?? ToolbarExport.nothingSentence
         case .drift:
             guard let item = appState.openItems.selected else { return ToolbarExport.nothingSentence }
             if item.series == nil, item.made?.sum == nil { return "Only an image series has a drift" }
@@ -335,7 +342,7 @@ enum RoomExportList {
         case .hyperSpy: HyperSpyExportPanel.export(appState: appState)
         case .hyperSpyCoreLoss: HyperSpyExportPanel.export(appState: appState, coreLoss: true)
         case .methodsRecord: MethodsRecordExport.exportRecord(appState: appState)
-        case .particles, .drift, .readout, .spots, .tiltList, .powderCSV, .powderXY:
+        case .particles, .columns, .drift, .readout, .spots, .tiltList, .powderCSV, .powderXY:
             if let file = textFile(export, in: appState) {
                 ExportPanels.exportText(file, appState: appState)
             } else {
@@ -356,8 +363,10 @@ enum RoomExportList {
         switch export {
         case .particles:
             guard let report = item.particles.report else { return nil }
-            return csv(ExportSnapshot.particlesCSV(report, image: image, openItems: openItems), ParticleExport.baseName(of: image.fileName),
+            return csv(ExportSnapshot.particlesCSV(report, image: image, openItems: openItems), ExportSnapshot.particlesName(fileName: image.fileName),
                        "Each found object with its size, shape and note")
+        case .columns(let table):
+            return ExportSnapshot.columnsCSV(table, of: item).map { csv($0, table.baseName(of: image.fileName), table.message) }
         case .drift:
             guard let drift = item.shownDrift else { return nil }
             return csv(ExportSnapshot.driftCSV(drift, of: item), HyperSpyExport.stem(image.fileName) + " drift",

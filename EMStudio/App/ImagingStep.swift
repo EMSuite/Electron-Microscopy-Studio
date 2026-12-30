@@ -1,10 +1,10 @@
 //
 //  ImagingStep.swift
-//  Role: the Imaging workspace's steps, the rows under it in the sidebar (#1345): Measure, Particles, FFT; a simulated HRTEM or STEM
+//  Role: the Imaging workspace's steps, the rows under it in the sidebar (#1345): Measure, Particles, Atom Columns (#1443), FFT; a simulated HRTEM or STEM
 //        image has Simulate before them. Each row carries a tick once the step has a result and one short line saying where it stands
 //        ("24 counted", "29 spots"), and each step but Measure has its verb in the toolbar (`RoomPrimaryAction`).
 //
-//        Simulate, Measure and Particles are the Image room (`WorkspaceArea.image`) with the inspector's sections of that step; FFT is
+//        Simulate, Measure, Particles and Atom Columns are the Image room (`WorkspaceArea.image`) with the inspector's sections of that step; FFT is
 //        the FFT room. The step chosen in the Image room belongs to the file it was chosen for (`WorkspaceNavigation.imagingChoice`),
 //        so another file opens on its own first step.
 //
@@ -14,7 +14,7 @@ import TEMCore
 import TEMSession
 
 nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
-    case simulate, measure, particles, fft
+    case simulate, measure, particles, columns, fft
 
     var id: String { rawValue }
 
@@ -26,6 +26,7 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
         case .simulate: "Simulate"
         case .measure: "Measure"
         case .particles: "Particles"
+        case .columns: "Atom Columns"
         case .fft: WorkspaceArea.fft.title
         }
     }
@@ -35,6 +36,7 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
         case .simulate: "The simulated image: microscope, thickness and defocus, or the scan"
         case .measure: "Scale, contrast, distances, angles and profiles"
         case .particles: "Find, count and size the objects on the image"
+        case .columns: "Fit the atom columns, and measure the distances and the strain between them"
         case .fft: WorkspaceArea.fft.subtitle
         }
     }
@@ -44,6 +46,7 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
         case .simulate: "atom"
         case .measure: "ruler"
         case .particles: "circle.dashed"
+        case .columns: "circle.grid.3x3"
         case .fft: WorkspaceArea.fft.systemImage
         }
     }
@@ -54,8 +57,8 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
     /// The steps of an image of `kind`, in the order they are done; the first is the one a file opens on.
     static func steps(_ kind: ImageSections.Kind) -> [ImagingStep] {
         switch kind {
-        case .measured: [.measure, .particles, .fft]
-        case .hrtem, .stem: [.simulate, .measure, .particles, .fft]
+        case .measured: [.measure, .particles, .columns, .fft]
+        case .hrtem, .stem: [.simulate, .measure, .particles, .columns, .fft]
         }
     }
 
@@ -68,6 +71,7 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
         case .simulate: [.microscope, .hrtem, .thermalVibrations, .besideMeasured, .stem]
         case .measure: [.calibration, .images, .stack, .display, .series, .measure, .edit, .lineage]
         case .particles: [.images, .stack, .particles]
+        case .columns: [.images, .stack, .columns]
         case .fft: []
         }
         return Self.held(list, by: kind)
@@ -78,6 +82,7 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
         let list: [ImageSections.Section] = switch self {
         case .simulate: [.display]
         case .particles: [.particleDetails, .calibration, .display]
+        case .columns: [.columnDetails, .calibration, .display]
         case .measure: [.seriesDetails, .editDetails]
         case .fft: []
         }
@@ -122,6 +127,16 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
         guard let counted else { return Standing(isDone: false, line: "Not counted yet") }
         guard isCurrent else { return Standing(isDone: false, line: "Settings changed: show again") }
         return Standing(isDone: counted > 0, line: counted > 0 ? "\(counted) counted" : "None counted")
+    }
+
+    /// Atom Columns: how many were found. Done while they are the columns of the settings now and there is something to build on: they repeat,
+    /// and most of their fits worked (`isSound`).
+    static func columnsStanding(found: Int?, isRunning: Bool, isCurrent: Bool, failed: Bool, isSound: Bool) -> Standing {
+        if isRunning { return Standing(isDone: false, line: "Finding…") }
+        if failed { return Standing(isDone: false, line: "Could not be found") }
+        guard let found else { return Standing(isDone: false, line: "Not found yet") }
+        guard isCurrent else { return Standing(isDone: false, line: "Settings changed: find again") }
+        return Standing(isDone: isSound, line: found == 1 ? "1 column" : "\(found) columns")
     }
 
     /// FFT: the spots on the transform.
@@ -173,6 +188,7 @@ extension AppState {
         guard imagingStepUnavailableReason(step) == nil else { return }
         // Draw Region's Cancel is in Particles alone, so it ends with the step (`ImagePane` takes the drag in Particles only, #1375).
         if step != .particles { openItems.selected?.particles.setDrawingRegion(false) }
+        if step != .columns { openItems.selected?.columns.setTool(.select) }
         if step != .fft { navigation.imagingChoice = ImagingChoice(item: openItems.selected?.id, step: step) }
         if navigation.workspaceArea != step.room { selectWorkspace(step.room) }
     }
@@ -197,6 +213,11 @@ extension AppState {
             let analysis = item.particles
             return ImagingStep.particlesStanding(counted: analysis.report?.summary.counted, isRunning: analysis.isComputing,
                                                  isCurrent: analysis.isCurrent, failed: analysis.failure != nil)
+        case .columns:
+            let analysis = item.columns
+            return ImagingStep.columnsStanding(found: analysis.report?.columns.count, isRunning: analysis.isComputing,
+                                               isCurrent: analysis.isCurrent, failed: analysis.failure != nil,
+                                               isSound: analysis.report.map(ColumnFormat.isSound) ?? false)
         case .fft:
             return ImagingStep.fftStanding(spots: item.fft.spotCount, isRunning: item.fft.isFindingSpots)
         }

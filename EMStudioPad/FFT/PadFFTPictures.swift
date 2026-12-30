@@ -39,6 +39,8 @@ struct PadFFTImagePicture: View {
         .onChange(of: canvas.selection) { page.refresh() }
         .onChange(of: canvas.tool) { page.followCanvas() }
         .onChange(of: page.shown, initial: true) { page.show() }
+        // The box kept with the image comes back once the record is read, after the image is on screen.
+        .onChange(of: page.analysis.region) { page.refresh() }
         .onChange(of: page.analysis.isSpectrumCurrent) { if $1 { page.transformed() } }
         .onDisappear { page.leave() }
         .accessibilityIdentifier("pad.fft.image")

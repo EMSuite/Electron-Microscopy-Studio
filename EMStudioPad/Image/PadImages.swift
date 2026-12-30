@@ -19,7 +19,7 @@ import TEMSession
 
 @Observable
 final class PadImages {
-    /// Keeps the marks and the hand scale of each image (#1378).
+    /// Keeps the work on each image, its marks and its hand scale (#1378).
     let work: WorkKeeping
     let items = OpenItems(frameReader: ImageFileReading.readFrame(_:_:), reader: ImageFileReading.read(_:))
     var tool = PadImageTool.pan {
@@ -31,10 +31,24 @@ final class PadImages {
     }
     /// What is done with the image on screen.
     var step = PadImageStep.measure {
-        didSet { if step != .measure { scaleEntry = nil } }
+        didSet {
+            guard oldValue != step else { return }
+            // The scale is set from a line, which the Measure step draws. Whoever goes elsewhere goes on without it.
+            stepBeforeScale = nil
+            if step != .measure, scaleEntry != nil { scaleEntry = nil }
+            page?.goOn()
+            if oldValue == .columns { page?.columns.putDown() }
+        }
     }
     /// Set Scale while it is open: the known length as typed.
-    var scaleEntry: ScaleEntry?
+    var scaleEntry: ScaleEntry? {
+        didSet {
+            guard scaleEntry == nil, let before = stepBeforeScale else { return }
+            step = before
+        }
+    }
+    /// Where Set Scale was asked for, when that was not in the Measure step.
+    @ObservationIgnored private var stepBeforeScale: PadImageStep?
     /// The window's undo manager, handed in by the room's view.
     @ObservationIgnored weak var undoManager: UndoManager?
     let undo = UndoAvailability()
@@ -69,14 +83,37 @@ final class PadImages {
 
     init(workStore: WorkStore? = .standard()) {
         work = WorkKeeping(store: workStore)
-        work.keepMarks(of: items)
-        keepPatterns()
+        // Work on a pattern was kept with the file: it is one, whatever is deleted from here on.
+        work.keepWork(of: items) { [weak self] item, saved in
+            guard let self, saved.isOnPattern, saidPattern[item.id] == nil else { return }
+            saidPattern[item.id] = true
+        }
         items.onReadFailure = { [weak self] url, error in
             guard let self else { return }
             // The library says what is wrong with a file it opens, in the file's row; an open image that could not be read again has none.
             if url == opening { refusal = error } else { failure = Failure(file: url.lastPathComponent, error) }
         }
         items.onFrameFailure = { [weak self] in self?.failure = Failure($0) }
+        // The window has one undo for all its images and steps: what it changes comes on screen.
+        items.onStep = { [weak self] item, model, outcome in
+            guard let self else { return }
+            let patternStep: PadPatternStep?
+            switch model {
+            case .diffraction: patternStep = nil
+            case .holder: patternStep = .tiltPlan
+            case .powder: patternStep = .powder
+            case .columns:
+                guard outcome.ran else { return }
+                show(item.id, asPattern: false)
+                comeForward()
+                step = .columns
+                return
+            default: return
+            }
+            show(item.id, asPattern: true)
+            comeForward()
+            patterns[item.id]?.stepped(outcome, in: patternStep)
+        }
     }
 
     /// Whether any image has been read: until then the window shows the library, with the row of the file on its way. One whose pixels were given
@@ -146,6 +183,7 @@ final class PadImages {
         scaleEntry = nil
         pages.removeValue(forKey: item.id)?.forgetSteps()
         item.fft.steps.forget()
+        item.particles.steps.forget()
         forgetPattern(item)
         undo.refresh()
         items.close(item.id)
@@ -166,6 +204,9 @@ final class PadImages {
     func beginSettingScale() {
         guard let page else { return }
         page.goOn()
+        let before = step
+        step = .measure
+        stepBeforeScale = before == .measure ? nil : before
         scaleEntry = ScaleEntry(imageUnit: page.image?.x?.unit)
         tool = .distance
         // A distance drawn already is selected, so the line that counts is the one marked on the picture.
@@ -189,8 +230,10 @@ final class PadImages {
     }
 }
 
-/// The steps of the Image room.
-nonisolated enum PadImageStep: String, CaseIterable { case measure = "Measure", particles = "Particles", fft = "FFT" }
+/// The Image room's steps, in the Mac's order.
+nonisolated enum PadImageStep: String, CaseIterable {
+    case measure = "Measure", particles = "Particles", columns = "Atom Columns", fft = "FFT"
+}
 
 extension PadImageTool {
     var pictureTool: PictureTool<PadImageTool> {

@@ -29,11 +29,6 @@ nonisolated enum ExportDirectoryFile {
     }
 }
 
-/// The name Particles CSV… offers: "<image name> particles".
-nonisolated enum ParticleExport {
-    static func baseName(of imageFileName: String) -> String { (imageFileName as NSString).deletingPathExtension + " particles" }
-}
-
 /// The name the Diffraction readout's CSV offers: "<image name> diffraction".
 nonisolated enum DiffractionReadoutExport {
     static func baseName(of imageFileName: String) -> String { (imageFileName as NSString).deletingPathExtension + " diffraction" }

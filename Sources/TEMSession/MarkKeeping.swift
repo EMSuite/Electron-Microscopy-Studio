@@ -182,13 +182,32 @@ extension OpenItem {
 }
 
 extension WorkKeeping {
-    /// Keeps the marks and the hand scale of every image of `items`, for an app whose images have no other work to keep: iPad. `flush` as
-    /// the app goes to the background, which iPadOS may end without another word.
-    package func keepMarks(of items: OpenItems) {
+    /// Keeps the work of every image of `items` with its marks and hand scale, for an app that keeps nothing else: iPad. `flush` as
+    /// the app goes to the background, which iPadOS may end without another word. `cameBack` hears of the work kept earlier that is given back.
+    package func keepWork(of items: OpenItems, cameBack: @escaping (OpenItem, ImageWork) -> Void = { _, _ in }) {
         items.marksStore = { [weak self] _ in self?.store }
-        items.onFirstRead = { [weak self] in self?.followMarks(of: $0) }
+        items.onFirstRead = { [weak self, weak items] item in
+            guard let self, let items else { return }
+            if item.keepsWork { followWork(of: item, in: items, cameBack: cameBack) }
+            followMarks(of: item)
+        }
         items.onReread = { [weak self] in self?.followMarksAgain(of: $0) }
-        items.onClose = { [weak self] in self?.leaveMarks(of: $0) }
+        items.onClose = { [weak self] in
+            self?.leave(.image($0.id))
+            self?.leaveMarks(of: $0)
+        }
+    }
+
+    /// Keeps the rooms' work on `item`, whose first read has just answered, and gives back what was kept. Also what comes later than the
+    /// person's first click is brought back: each room they have begun in keeps theirs.
+    package func followWork(of item: OpenItem, in items: OpenItems, cameBack: @escaping (OpenItem, ImageWork) -> Void = { _, _ in }) {
+        let restore: (ImageWork, WorkBlobs) -> Task<Void, Never>? = { [weak item, weak items] saved, _ in
+            guard let item, let items else { return nil }
+            cameBack(item, saved)
+            return item.restore(saved, in: items)
+        }
+        follow(.image(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent, section: item.workSection,
+               read: { [weak item] in item?.work }, complete: restore, restore: restore)
     }
 
     /// Keeps the marks and the hand scale of `item`, whose first read has just answered. Marks kept earlier that are not this picture's are
@@ -206,6 +225,17 @@ extension WorkKeeping {
         // Marks that do not fit the new picture would stand in the way of its own: they stay with the old contents, and the close asks.
         guard item.measurements.canBeKept(for: item.openedIdentity) else { return leaveMarks(of: item) }
         followMarks(of: item) { [weak item] in item?.measurements.goesOn(from: $0) ?? false }
+    }
+
+    /// Whether closing `item` now loses the rooms' work on it, which is written first.
+    package func losesWork(of item: OpenItem) -> Bool {
+        flush(.image(item.id))
+        return workFailure(of: item) != nil
+    }
+
+    /// Why the rooms' work on `item` could not be written; nil where none was done, or it was cleared since.
+    package func workFailure(of item: OpenItem) -> String? {
+        failures[.image(item.id)].flatMap { item.hasWorkToClear ? $0.why : nil }
     }
 
     private func followMarks(of item: OpenItem, follows: @escaping (KeptMarks) -> Bool) {

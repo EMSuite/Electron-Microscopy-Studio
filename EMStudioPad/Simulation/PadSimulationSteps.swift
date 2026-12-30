@@ -54,7 +54,7 @@ enum PadSimulationSteps {
             return isShared && (step == .stem || step == .diffraction && isDynamical) ? nil : .hrtem
         case .cbed: return .cbed
         case .stem: return .stem
-        case .particles, .fft, .holder, .precipitate, .powder: return nil
+        case .particles, .columns, .fft, .holder, .precipitate, .powder: return nil
         }
     }
 }

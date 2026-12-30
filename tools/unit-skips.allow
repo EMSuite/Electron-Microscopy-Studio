@@ -42,6 +42,8 @@ PadPatternTests.testEveryPatternTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_
 PadExportTwinTests.testEveryTableOfMeasurementsTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_EXPORTS): the same, for the tables of all measurements
 PadFFTTwinTests.testEverySpotTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_SPOTS): the spots CSV files the iPad app wrote, played with EMSuite tools/runner
 PadEDSTwinTests.testEveryTableAndSpectrumTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_EXPORTS): the EDS tables and spectra the iPad app wrote, played with EMSuite tools/runner
+PadColumnsTwinTests.testEveryTableOfColumnsTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_COLUMNS): the atom column tables the iPad app wrote, played with EMSuite tools/runner
+PadParticlesTwinTests.testEveryTableOfParticlesTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_PARTICLES): the particles tables the iPad app wrote, played with EMSuite tools/runner
 PadEELSTwinTests.testEveryTableTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_EXPORTS): the EELS tables the iPad app wrote, played with EMSuite tools/runner
 RealFileSweepTests.testEveryRealFileLandsInARoomOrIsRefusedInPlainWords	real-data	opt-in (tools/run-tests.sh real-files, MACTEM_REAL_FILES=1), then the owner's $MACEM_DATA: every file macEM claims
 SEMBackgroundParityTests.testWholeSetF2ChainWithinOneGreyLevel	real-data	the whole-set references (background_reference.py --whole-set) under $MACEM_DATA/sem/nickel_ebsd_large, which fetch-data.sh does not write

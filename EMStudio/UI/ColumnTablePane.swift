@@ -16,10 +16,12 @@ struct ColumnTablePane: View {
     let image: ColumnImage
     /// The image's own notes, which say when it is a render.
     let notes: [String]
+    /// The result as the line above the picture says it with its warnings; nil while it says something else.
+    let line: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ColumnResultWords(analysis: analysis, notes: notes)
+            ColumnResultWords(analysis: analysis, notes: notes, line: line)
             if let report = analysis.report, analysis.show == .columns, !analysis.showsPreview {
                 ColumnTable(analysis: analysis, report: report, scale: image.scale)
             } else if let chart = analysis.chart {
@@ -36,21 +38,22 @@ struct ColumnTablePane: View {
     }
 }
 
-/// The result as one sentence and its detail, then the warnings.
+/// The result as one sentence and its detail, then the warnings; what the line above the picture says is not said again.
 private struct ColumnResultWords: View {
     let analysis: ColumnAnalysis
     let notes: [String]
+    let line: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let words = analysis.words() {
-                Text(words.title).accessibilityIdentifier("columns.result")
+                if words.title != line { Text(words.title).accessibilityIdentifier("columns.result") }
                 if !words.detail.isEmpty { Text(words.detail).foregroundStyle(.secondary) }
             }
-            if let failure = analysis.viewFailure {
+            if let failure = analysis.viewFailure, failure != line {
                 Label { Text(failure) } icon: { Image(systemName: "xmark.octagon.fill").foregroundStyle(.orange) }
             }
-            if let report = analysis.report, !analysis.showsPreview {
+            if line == nil, let report = analysis.report, !analysis.showsPreview {
                 ForEach(ColumnFormat.warnings(report, notes: notes), id: \.self) { warning in
                     Label { Text(warning) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                 }
