@@ -23,6 +23,7 @@ final class PadSimulations: PadRoom {
     let undo = UndoAvailability()
     @ObservationIgnored weak var undoManager: UndoManager?
     @ObservationIgnored var comeForward: () -> Void = {}
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
     init() {
         // An undo brings its simulation on screen: unseen, it looks like none.
@@ -48,9 +49,9 @@ final class PadSimulations: PadRoom {
 
     private func observe(_ name: Notification.Name, _ body: @escaping @MainActor (PadSimulations) -> Void) {
         // The room lives as long as the app, so nothing takes these back.
-        _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if let self { body(self) } }
-        }
+        })
     }
 
     /// Nobody touches the iPad during a run: it would lock, and the run would stop.
