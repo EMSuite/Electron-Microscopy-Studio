@@ -10,6 +10,7 @@ import ShellOrientation
 import ShellPad
 import ShellUndo
 import SwiftUI
+import UIKit
 import TEMCore
 import TEMSession
 
@@ -43,6 +44,11 @@ struct PadMapsRoom: View {
             PadMapsExportMenu(room: room, export: export)
         }
         .followsWindowUndo(room.undo)
+        // A number touched is selected whole, so typing replaces it; the touch itself sets the cursor after this message.
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+            guard let field = note.object as? UITextField else { return }
+            DispatchQueue.main.async { field.selectAll(nil) }
+        }
         // What the bottom line says of an export stands until the person goes on.
         .onChange(of: room.session.pinned) { export.forget() }
         .onChange(of: room.session.selectedGrain) { export.forget() }
