@@ -22,7 +22,7 @@ struct ColumnOverlay: View {
     @State private var memo = ColumnPathMemo()
     @State private var presses = RepeatedPress()
 
-    private struct PreviewKey: Equatable { var settings: ColumnSettings; var generation: Int }
+    private struct PreviewKey: Equatable { var settings: ColumnSettings; var generation: Int; var drops: Int }
 
     var body: some View {
         ZStack {
@@ -31,7 +31,7 @@ struct ColumnOverlay: View {
             hand
         }
         // Here and not in the inspector, which may be closed. A moving slider asks once it rests; the first look needs no wait.
-        .task(id: PreviewKey(settings: analysis.settings, generation: generation)) {
+        .task(id: PreviewKey(settings: analysis.settings, generation: generation, drops: analysis.previewDrops)) {
             if analysis.preview != nil { try? await Task.sleep(for: .milliseconds(120)) }
             if !Task.isCancelled { analysis.updatePreview() }
         }
@@ -184,6 +184,56 @@ private struct ColumnReferenceDrag: View {
     private func crop(_ value: DragGesture.Value) -> PixelCrop? {
         ParticleRegion.drawn(from: geometry.imagePoint(atPanePoint: value.startLocation), to: geometry.imagePoint(atPanePoint: value.location),
                              width: geometry.imageWidth, height: geometry.imageHeight)
+    }
+}
+
+/// The tools beside the Image room's picture: the measuring tools, or the Atom Columns step's own while its presses count (`columns`).
+struct ImagePaneTools: ViewModifier {
+    @Binding var measuring: ImageRoomTools.Tool
+    let columns: ColumnAnalysis?
+
+    private struct Hand: Hashable {
+        var measuring: ImageRoomTools.Tool?
+        var column: ColumnAnalysis.Tool?
+    }
+
+    // One strip for both, so the picture beside it keeps its identity (its zoom, its texture) when the step changes. The measuring tools' keys are
+    // the Image menu's, so the strip answers none.
+    func body(content: Content) -> some View {
+        content.pictureTools(tools, selection: Binding(get: { hand }, set: { take($0) }), answersShortcuts: false)
+    }
+
+    private var hand: Hand { columns.map { Hand(column: $0.tool) } ?? Hand(measuring: measuring) }
+
+    private var tools: [PictureTool<Hand>] {
+        guard let columns else { return ImageRoomTools.Tool.allCases.map { tool in tool.pictureTool.with(id: Hand(measuring: tool)) } }
+        // All three in every view, so the strip keeps its width and the picture its place.
+        return ColumnAnalysis.Tool.allCases.map { tool in tool.pictureTool(refusal: columns.refusal(of: tool)).with(id: Hand(column: tool)) }
+    }
+
+    private func take(_ new: Hand) {
+        if let tool = new.measuring { measuring = tool }
+        if let tool = new.column { columns?.setTool(tool) }
+    }
+}
+
+private extension PictureTool {
+    func with<New: Hashable>(id: New) -> PictureTool<New> {
+        PictureTool<New>(id: id, title: title, systemImage: systemImage, name: name, instruction: instruction, shortcut: shortcut,
+                         disabledReason: disabledReason, accessibilityIdentifier: accessibilityIdentifier)
+    }
+}
+
+extension ColumnAnalysis.Tool {
+    /// The tool as the strip beside the picture draws it and as the line above the picture names it.
+    func pictureTool(refusal: String? = nil) -> PictureTool<Self> {
+        let (title, image, instruction): (String, String, String) = switch self {
+        case .select: ("Select", "hand.point.up.left", "Click a column to select it; drag to pan.")
+        case .add: ("Add", "plus.circle", "Click a column that was missed: it is fitted there.")
+        case .reference: ("Reference", "rectangle.dashed", "Drag a rectangle over a part of the image that is not strained.")
+        }
+        return PictureTool(id: self, title: title, systemImage: image, instruction: instruction, disabledReason: refusal,
+                           accessibilityIdentifier: "columns.tool.\(rawValue)")
     }
 }
 

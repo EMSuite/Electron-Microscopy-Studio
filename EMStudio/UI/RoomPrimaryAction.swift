@@ -2,7 +2,7 @@
 //  RoomPrimaryAction.swift
 //  Role: the toolbar's one verb for the room that has one (design 2026-10-22, §2.2): EDS has Quantify, EELS has Run (the stages that are not current,
 //        in order), Patterns has Process, Indexing has Index, Maps has Segment, the Imaging workspace's is its step's (#1345): Simulate for a
-//        frozen-phonon HRTEM image (#896) and a STEM image (#1047), Show Objects in Particles, Find Spots in FFT, Align and Sum in Measure for an image series (#1382), none for a single image. The Diffraction room's verb is the main action of the part shown (#1044), never another
+//        frozen-phonon HRTEM image (#896) and a STEM image (#1047), Show Objects in Particles, Find Columns in Atom Columns, Find Spots in FFT, Align and Sum in Measure for an image series (#1382), none for a single image. The Diffraction room's verb is the main action of the part shown (#1044), never another
 //        part's: Calibrate (Calibrate on Ring) in Calibrate, Index (#783) in Index, Simulate in Simulate for a CBED pattern of a
 //        Simulation document (#1047), Measure (Measure Thickness) in Thickness; a Simulation document's Simulate (live), Tilt Plan and
 //        Powder have none. The Results tray has none yet. The
@@ -145,6 +145,7 @@ enum RoomPrimaryAction {
             // Align and Sum is Measure's verb for an image series; its run keeps its Stop in the other steps.
             if let action = seriesAction(appState), action.isRunning || appState.imageRoomStep == .measure { return action }
             if appState.imageRoomStep == .particles, let action = particlesAction(appState) { return action }
+            if appState.imageRoomStep == .columns, let action = columnsAction(appState) { return action }
             return backgroundCancel(appState)
         case .fft:
             return findSpotsAction(appState) ?? backgroundCancel(appState)
@@ -189,6 +190,24 @@ enum RoomPrimaryAction {
             operationName: analysis.isComputing ? "Finding the objects…" : nil,
             stop: nil,
             run: { PendingEdits.run { analysis.analyse(image: image, databarRows: item.databarRowsLeftOut) } })
+    }
+
+    /// The Atom Columns step's verb (#1443): Find Columns finds and fits them; Stop keeps the ones before.
+    @MainActor
+    private static func columnsAction(_ appState: AppState) -> PrimaryAction? {
+        guard let item = appState.openItems.selected, item.session.image != nil else { return nil }
+        let analysis = item.columns
+        let blocker: String? = item.isChangingDatabar ? "The picture is being made with its databar switched."
+            : item.presentation.canvas?.rawRange == nil ? "The image has no columns to find (constant or no finite value)." : nil
+        return PrimaryAction(
+            title: "Find Columns",
+            isEnabled: blocker == nil,
+            help: blocker ?? "Find the atom columns with these settings and fit each one's position",
+            hint: "Finds the atom columns of the image and fits each one's position",
+            isRunning: analysis.isComputing,
+            operationName: analysis.isComputing ? "Finding the columns…" : nil,
+            stop: { analysis.stop() },
+            run: { PendingEdits.run { analysis.find() } })
     }
 
     /// An image series' verb: Align and Sum takes the drift out of the frames and adds them (#1382); off with the reason as help.

@@ -28,7 +28,8 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
     /// that only a gesture or the menu zooms.
     func testThePicturesCarryTheirToolsAndZoomButtons() throws {
         let pane = try ui("ImagePane.swift")
-        XCTAssertTrue(pane.contains(".pictureTools(ImageRoomTools.Tool.allCases.map { $0.pictureTool }, selection: toolInHand, answersShortcuts: false)"))
+        XCTAssertTrue(pane.contains(".modifier(ImagePaneTools(measuring: toolInHand, columns: appState.columnsTakePresses ? item.columns : nil))"))
+        XCTAssertTrue(try ui("ColumnOverlay.swift").contains("content.pictureTools(tools, selection: Binding(get: { hand }, set: { take($0) }), answersShortcuts: false)"))
         XCTAssertTrue(pane.contains("PictureToolLine(appState.imageRoomTools.tool.pictureTool)"))
         XCTAssertFalse(try ui("ImageRoomMeasure.swift").contains("SegmentedPicker("), "no second place for the tools")
         for (name, count) in [("ImagePane.swift", 2), ("FFTSourceImagePane.swift", 1), ("FFTSpectrumImagePane.swift", 1), ("MapsRoom.swift", 1),
@@ -185,7 +186,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         let pane = try ui("ImagePane.swift")
         XCTAssertTrue(pane.contains(".zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, box: box) }) .zoomPanWheel(zoomModel, box: box) .zoomCommandTarget(zoomModel, isTarget: true)"))
         XCTAssertTrue(pane.contains("appState.imageRoomTools.readout = ImageReadout.text(image, at: geometry.imagePoint(atPanePoint: p), particles:"))
-        XCTAssertTrue(pane.contains("} trailing: { zoomBadge }") && pane.contains("identifier: \"image.zoomBadge\")"))
+        XCTAssertTrue(pane.contains("if appState.imageRoomStep == .columns { ColumnColourKey(analysis: item.columns) } zoomBadge") && pane.contains("identifier: \"image.zoomBadge\")"))
         XCTAssertFalse(pane.contains("Crosshair"), "no crosshair over the picture")
         XCTAssertTrue(try ui("WorkspaceView.swift").contains("case .image: appState.imageRoomTools.readout"))
         let app = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
@@ -211,7 +212,8 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         }
         XCTAssertTrue(edsBlock.contains("Button(\"Pin Region\") { appState.edx.pinRegion() } .disabled(appState.edx.selectedPin != nil)"))
         // The Image menu is never empty: its tools are always listed, but carry ⌃⌘1…4 and are enabled only in the Image room.
-        XCTAssertTrue(app.contains("let inImageRoom = appState?.navigation.workspaceArea == .image ForEach(ImageRoomTools.Tool.allCases)"))
+        XCTAssertTrue(app.contains("let inImageRoom = appState?.navigation.workspaceArea == .image && appState?.columnsTakePresses != true "
+                                   + "ForEach(ImageRoomTools.Tool.allCases)"))
         XCTAssertTrue(app.contains(".keyboardShortcut(inImageRoom ? KeyboardShortcut(KeyEquivalent(tool.shortcutDigit), "
                                    + "modifiers: [.command, .control]) : nil) .disabled(!inImageRoom || appState?.hasImage != true)"),
                       "the Image room's tools take their keys only while that room is shown")

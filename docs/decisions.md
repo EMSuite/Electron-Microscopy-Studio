@@ -1073,7 +1073,8 @@ switch for every document is not a room's (control-placement).
 **What.** Align and Sum opens the sum as a new image, in a tab of its own; the first edit of a file (crop, turn, flip, bin, smooth) opens a copy and is made there.
 Both are measured and exported in every room as any image is. The methods record names the file they come from and lists how they were made.
 The file, its marks and its saved work stay untouched. A new sum takes the place of the last one while nothing was done with that one;
-otherwise it opens beside it. An edit that moves the picture is refused while marks are on it, and every edit while FFT spots or work in the Diffraction room are.
+otherwise it opens beside it. An edit that moves the picture is refused while marks are on it, and every edit while FFT spots,
+atom columns added or deleted by hand or work in the Diffraction room are.
 What to doubt about a sum is said in the Image, FFT and Diffraction rooms, and a pixel size set by hand on the file stays "set by hand" on the copy.
 
 **Why.** Marks and spots are places in pixels. An image whose pixels change under them would show old numbers on a new picture. ImageJ
@@ -1357,6 +1358,28 @@ with an acquisition surface or a scan rotation other than zero is not corrected.
 
 **What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
 
+## 2026-12-29 — Atom Columns is a step of the Image room, on Mac and iPad (#1443)
+
+**What.** Between Particles and FFT stands Atom Columns: Find Columns fits every column, and one switch (over the picture on iPad, in the
+inspector on the Mac) shows the columns, the distances between their rows, or the strain against a reference. State, calculation, words,
+tables and files are one model (`ColumnAnalysis` in `TEMSession`, `TEMCore/Columns`); each app has views of its own. A figure of the image
+taken in this step has what the step shows, with its colour key; in every other step it is the image as before. An undo of a column deleted
+or added brings its file and the step in front.
+
+On iPad the work on an image is kept in the app from here on, as on the Mac (#1378): the columns, the box and the spots of the FFT step, the
+frame shown and the Databar switch. Closing
+an image asks when they could not be kept, and Start Over in the step's settings lets the columns go.
+
+The uncertainty shown is how well positions repeat between neighbours, not the error the fit reports.
+
+**Why.** On made-up images with noise blurred over a pixel or two, as most recorded images have it, the fit's own error was 3 to 8 times too
+small. A distance shown with it would look surer than it is.
+
+**Limits.** One kind of column is found at a time; a second sublattice, dumbbells and the distortion of the scan are not in it. Pixels have to be
+square. Another frame of a stack, or a turn of the Databar switch, is another picture: the columns and the changes made by hand go with the old one,
+as the objects of Particles do.
+
+**What would reverse it.** A noise model that makes the fit's error agree with the scatter; then the error of each column can stand beside it.
 ## 2026-12-29 — Pictures hang from the top of their pane, on a quiet ground (#1397)
 
 **What.** A fitted picture in the Image, FFT, Diffraction, Patterns, Indexing and Maps rooms stands at the top of its pane, in the middle of

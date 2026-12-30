@@ -20,7 +20,7 @@ nonisolated enum ImageSections {
 
     enum Section: String, CaseIterable, Sendable {
         case calibration, images, stack, series, seriesDetails, display, microscope, hrtem, thermalVibrations, besideMeasured, stem, particles, particleDetails,
-             measure, edit, editDetails, lineage
+             columns, columnDetails, measure, edit, editDetails, lineage
     }
 
     /// The kind of the document at `url`: a Simulation document's HRTEM or STEM image, or any other image.
@@ -44,7 +44,7 @@ nonisolated enum ImageSections {
     }
 
     private static func shared(_ job: [Section]) -> [Section] {
-        [.calibration, .images, .stack, .display] + job + [.particles, .particleDetails, .measure, .lineage]
+        [.calibration, .images, .stack, .display] + job + [.particles, .particleDetails, .columns, .columnDetails, .measure, .lineage]
     }
 }
 

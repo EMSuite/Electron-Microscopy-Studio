@@ -6,6 +6,7 @@
 import Foundation
 import ImagoColumns
 import ImagoCore
+import Observation
 import TEMCore
 import TEMSession
 import XCTest
@@ -230,6 +231,146 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         await model.settled()
         XCTAssertTrue(model.report === report)
         XCTAssertTrue(manager.canRedo)
+    }
+
+    /// Places in pixels stay under a new scale, and so do the steps that made them. Mutation: the undo forgotten with the lengths.
+    @MainActor func testANewScaleKeepsTheUndoOfTheChanges() async throws {
+        let model = model(), manager = manager()
+        model.find()
+        await model.settled()
+        let n = try XCTUnwrap(model.report?.columns.count)
+        await step(manager, model) { model.delete(9, undoIn: manager) }
+        model.scaleChanged()
+        await model.settled()
+        XCTAssertEqual(model.report?.columns.count, n - 1)
+        XCTAssertTrue(manager.canUndo)
+        manager.undo()
+        await model.settled()
+        XCTAssertEqual(model.report?.columns.count, n)
+        XCTAssertEqual(model.edits, [])
+        model.reset()
+        XCTAssertFalse(manager.canRedo, "another image: nothing of the old one comes back")
+    }
+
+    /// The scale can change twice before the first new search has landed (a session file's scale in place of one set by hand). The columns stay
+    /// those of the settings they were found with. Mutation: the second search takes the settings moved since, which nobody has searched with.
+    @MainActor func testTwoNewScalesInOneGoKeepTheColumnsSettings() async throws {
+        let model = model()
+        model.setSettings { $0.fitRadius = 0.35 }
+        model.find()
+        await model.settled()
+        model.setSettings { $0.fitRadius = 0.3 }
+        model.scaleChanged()
+        model.scaleChanged()
+        XCTAssertEqual(model.work?.fitRadius, 0.35, "what comes back with the file")
+        await model.settled()
+        XCTAssertEqual(model.report?.settings.fitRadius, 0.35)
+        XCTAssertEqual(model.settings.fitRadius, 0.3)
+        XCTAssertFalse(model.isCurrent)
+
+        // The same without the pixels: the search waits for them.
+        let image = PlantedColumns.image()
+        model.image = { nil }
+        model.releasePixels()
+        model.scaleChanged()
+        model.scaleChanged()
+        XCTAssertNil(model.report)
+        model.image = { image }
+        model.refresh()
+        await model.settled()
+        XCTAssertEqual(model.report?.settings.fitRadius, 0.35)
+        XCTAssertEqual(model.settings.fitRadius, 0.3)
+    }
+
+    /// Work that comes back while the start points are being read stops that: the views hear that they have to ask again. Red before: the points
+    /// never came, and the settings showed a weakest column of 2 %.
+    @MainActor func testStartPointsDroppedOnTheWayAreAskedForAgain() async throws {
+        let model = model()
+        model.updatePreview()
+        let before = model.previewDrops
+        model.reset()
+        XCTAssertGreaterThan(model.previewDrops, before)
+        XCTAssertNil(model.preview)
+        model.updatePreview()
+        await model.settled()
+        XCTAssertNotNil(model.preview)
+
+        model.find()
+        await model.settled()
+        let weakest = try XCTUnwrap(model.report?.search.relativeThreshold)
+        model.releasePixels()
+        XCTAssertNil(model.preview)
+        XCTAssertEqual(model.weakest, weakest, "the search's own, while there are no start points")
+    }
+
+    /// Pixels that are not square, then a scale set by hand that makes them so. Red before: no start points until a setting moved.
+    @MainActor func testStartPointsAreAskedForAfterAFailedReading() async throws {
+        let good = PlantedColumns.image(), axis = try XCTUnwrap(good.x), model = ColumnAnalysis()
+        let long = AxisCalibration(scale: axis.scale * 2, unit: axis.unit)
+        var shown = good.withAxes(x: axis, y: long)
+        model.image = { shown }
+        model.updatePreview()
+        await model.settled()
+        XCTAssertNotNil(model.failure)
+        let before = model.previewDrops
+        shown = good
+        model.scaleChanged()
+        XCTAssertGreaterThan(model.previewDrops, before)
+        model.updatePreview()
+        await model.settled()
+        XCTAssertNotNil(model.preview?.search)
+    }
+
+    /// Set and read on the main actor only.
+    private final class Heard: @unchecked Sendable { var isTold = false }
+
+    /// The work is written as it changes. Red before: with a search running nothing followed the settings.
+    @MainActor func testTheWorkIsFollowedDuringASearch() {
+        let model = model()
+        model.find()
+        let heard = Heard()
+        withObservationTracking { _ = model.work } onChange: { heard.isTold = true }
+        model.stop()
+        model.setSettings { $0.fitRadius = 0.3 }
+        XCTAssertTrue(heard.isTold)
+        XCTAssertEqual(model.work?.fitRadius, 0.3)
+    }
+
+    /// Mutation: the changes made by hand, or a setting, left.
+    @MainActor func testStartOverClearsTheStep() async throws {
+        let model = model(), manager = manager()
+        model.setSettings { $0.fitRadius = 0.3 }
+        model.find()
+        await model.settled()
+        await step(manager, model) { model.delete(9, undoIn: manager) }
+        model.setShow(.strain)
+        XCTAssertNotNil(model.work)
+        model.startOver()
+        await model.settled()
+        XCTAssertNil(model.work)
+        XCTAssertNil(model.report)
+        XCTAssertEqual(model.settings, ColumnSettings())
+        XCTAssertEqual(model.show, .columns)
+        XCTAssertFalse(manager.canUndo)
+    }
+
+    /// Why a column was not added is a word about the columns. Mutation: it stood in the place of the distances and the strain.
+    @MainActor func testARefusedColumnIsNotSaidOverTheDistances() async throws {
+        let model = model()
+        model.find()
+        await model.settled()
+        let first = try XCTUnwrap(model.report?.columns.first?.column)
+        model.add(x: first.x, y: first.y)
+        await model.settled()
+        XCTAssertNotNil(model.changeFailure)
+        model.setShow(.distances)
+        XCTAssertNil(model.changeFailure)
+        model.setShow(.columns)
+        model.add(x: first.x, y: first.y)
+        await model.settled()
+        XCTAssertNotNil(model.changeFailure)
+        model.select(1)
+        XCTAssertNil(model.changeFailure, "the person went on")
     }
 
     /// Undo, and a column added at a place where one is, while a search runs.

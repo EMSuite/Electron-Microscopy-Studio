@@ -1,7 +1,7 @@
 //
 //  PadImageSettings.swift
-//  Role: the Image room's settings on iPad, in inspector rows: the selected profile's width, the scale, the contrast, the file's databar
-//        and frames. Every value is the shared item's; nothing here computes one. What was measured stands in the tray.
+//  Role: the Image room's settings on iPad, in inspector rows: the selected profile's width or the Atom Columns step's own, the scale, the contrast,
+//        the file's databar and frames. Every value is the shared item's; nothing here computes one. What was measured stands in the tray.
 //
 
 import ImagoCore
@@ -25,7 +25,11 @@ struct PadImageSettings: View {
             if room.scaleEntry != nil {
                 InspectorSection("Set Scale") { PadScaleEntryRows(room: room, page: page, hasFocus: isTypingLength) }.id(Self.scaleEntryID)
             } else {
-                if let mark = page.current, mark.kind == .profile { PadProfileSection(page: page, mark: mark) }
+                if room.step == .columns {
+                    PadColumnsSettings(page: page.columns, scale: ColumnCompute.scale(of: image), notes: image.notes)
+                } else if let mark = page.current, mark.kind == .profile {
+                    PadProfileSection(page: page, mark: mark)
+                }
                 PadScaleSection(room: room, page: page, image: image)
             }
             PadContrastSection(presentation: page.item.presentation)
@@ -45,7 +49,7 @@ struct PadImageSettings: View {
     }
 }
 
-/// Closes the image, and asks first when marks, a scale or the work in Particles or FFT would be lost.
+/// Closes the image, and asks first when marks, a scale or the work on it would be lost.
 struct PadCloseButton: View {
     let room: PadImages
     let item: OpenItem
@@ -70,31 +74,24 @@ struct PadCloseButton: View {
     private var title: String { room.isPattern(item) ? "Close Pattern" : "Close Image" }
 
     private var lost: String? {
-        let losses = [lostOfImage, room.lostPattern(of: item)].compactMap(\.self)
+        // Where the work on the image is lost, its sentence means the pattern's too.
+        let losses = [lostOfImage, room.work.losesWork(of: item) ? nil : room.lostPattern(of: item)].compactMap(\.self)
         return losses.isEmpty ? nil : losses.joined(separator: " ")
     }
 
-    /// What goes with the image; nil when nothing does. Marks and a scale are kept in the app, unless that failed; the work in the other steps
-    /// is not kept yet.
+    /// What goes with the image; nil when nothing does. Everything done on it is kept in the app, unless that failed.
     private var lostOfImage: String? {
-        let steps = item.unkeptSteps
-        return switch (item.hasWork && room.work.losesMarks(of: item), steps) {
-        case (true, let steps?): "Its marks and the scale set by hand could not be kept and are lost, and so is the work in \(steps), which is not saved yet."
-        case (true, nil): "Its marks and the scale set by hand could not be kept and are lost."
-        case (false, let steps?): "The work in \(steps) is not saved yet and is lost."
-        case (false, nil): nil
+        switch (item.hasMarks && room.work.losesMarks(of: item), room.work.losesWork(of: item)) {
+        case (true, true): "Its marks, the scale set by hand and the other work on it could not be kept and are lost."
+        case (true, false): "Its marks and the scale set by hand could not be kept and are lost."
+        case (false, true): "The work done on it could not be kept and is lost."
+        case (false, false): nil
         }
     }
 }
 
 private extension OpenItem {
-    var hasWork: Bool { !measurements.marks.isEmpty || measurements.handScale != nil }
-
-    /// The steps with work that goes with the image; nil without any.
-    var unkeptSteps: String? {
-        let steps = [particles.report != nil || particles.settings != ParticleSettings() ? "Particles" : nil, fft.work != nil ? "FFT" : nil].compactMap(\.self)
-        return steps.isEmpty ? nil : steps.joined(separator: " and ")
-    }
+    var hasMarks: Bool { !measurements.marks.isEmpty || measurements.handScale != nil }
 }
 
 /// A profile's width. Its length stands in the bottom line and Delete beside the line itself.
@@ -298,7 +295,7 @@ private struct PadFileSection: View {
     }
 
     /// Closing would lose marks or a scale: they are not in the session file, and the app could not keep them.
-    private var losesWork: Bool { page.item.hasWork && page.measurements.isDirty && !room.work.keepsMarks(of: page.item) }
+    private var losesMarks: Bool { page.item.hasMarks && page.measurements.isDirty && !room.work.keepsMarks(of: page.item) }
 
     /// What the reader and the session file beside the image have to say.
     @ViewBuilder private var notes: some View {
@@ -312,12 +309,14 @@ private struct PadFileSection: View {
         }
         if case .refused(let reason) = page.measurements.sidecar { InspectorWarning("The session file beside this image was not used. \(reason)") }
         ForEach(page.measurements.notes.map(\.sentence), id: \.self) { InspectorWarning($0) }
-        if losesWork {
+        if let why = room.work.workFailure(of: page.item) {
+            InspectorWarning("The work on this image could not be kept: it goes when the image or the app closes. \(why)")
+        }
+        if losesMarks {
             InspectorWarning("Marks and a scale set by hand could not be kept: they go when the image or the app closes.")
-        } else if page.item.hasWork, page.measurements.isDirty {
+        } else if page.item.hasMarks, page.measurements.isDirty {
             InspectorNote("Marks and a scale set by hand are kept in the app and come back when the image opens again.")
         }
-        if let steps = page.item.unkeptSteps { InspectorNote("The work in \(steps) stays until the image or the app closes. It is not saved on iPad yet.") }
         if let left = page.item.keptMarksLeft { InspectorNote(left.sentence) }
         if page.item.canGoBack, !page.measurements.notes.contains(.sessionFileDiffers) {
             InspectorNote("The marks were changed. The session file beside the image still has its own.")

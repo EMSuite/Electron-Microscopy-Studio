@@ -76,7 +76,8 @@ enum MacTEMAgentDoor {
         },
         AgentTool(name: "get_image", title: "Image picture",
                   summary: "The shown file's image as Export Figure… draws its PNG: its display window, gamma and colormap, the scale bar "
-                      + "when shown and the marks (distances, angles, profiles). Longest side up to 1024 pixels per scale step.",
+                      + "when shown and the marks (distances, angles, profiles; in the Atom Columns step the columns, distances or strain it shows, "
+                      + "with their colour key). Longest side up to 1024 pixels per scale step.",
                   input: .windowPicture) { call in
             guard let appState = call.window?.state as? AppState else { return MacTEMAgentDoor.notAWindow }
             return MacTEMAgentDoor.image(appState, scale: call.scale)
@@ -173,7 +174,7 @@ enum MacTEMAgentDoor {
         if let refusal = ExportSnapshot.imageRefusal(in: appState.openItems) {
             return .refusal(status: 413, message: refusal.localizedDescription)
         }
-        guard let snapshot = ExportSnapshot.imageSnapshot(in: appState.openItems) else {
+        guard let snapshot = ExportSnapshot.imageSnapshot(in: appState.openItems, showingColumns: appState.imageRoomStep == .columns) else {
             return .refusal(status: 404, message: "No image is shown: open a file in \(AppName.display), or wait until its read finishes.")
         }
         let options = ExportSnapshot.options(scaleBar: snapshot.defaults.scaleBar, marks: snapshot.defaults.marks,
@@ -182,10 +183,11 @@ enum MacTEMAgentDoor {
             // A picture that fits is the export itself, byte for byte (its Description included); a larger one is drawn and scaled to
             // the asked size before the one encode: never the full-size PNG decoded and shrunk again (#640).
             if max(snapshot.display.width, snapshot.display.height) <= pictureSide * scale {
-                return .png(try ImageExport.render(source: snapshot.source, display: snapshot.display, marks: snapshot.marks, options: options).png)
+                return .png(try ImageExport.render(source: snapshot.source, display: snapshot.display, marks: snapshot.marks, columns: snapshot.columns,
+                                                    options: options).png)
             }
             let picture = try ImageExport.picture(source: snapshot.source, display: snapshot.display, marks: snapshot.marks,
-                                                  options: options, longestSide: pictureSide * scale)
+                                                  columns: snapshot.columns, options: options, longestSide: pictureSide * scale)
             return .png(try ImageExport.encodePNG(picture))
         } catch {
             return .refusal(status: 500, message: "The image could not be drawn: \(error.localizedDescription)")

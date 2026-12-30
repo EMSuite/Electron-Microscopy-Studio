@@ -57,7 +57,7 @@ enum ExportPanels {
             appState.present(refusal)
             return
         }
-        guard let snapshot = ExportSnapshot.imageSnapshot(in: appState.openItems) else { return }
+        guard let snapshot = ExportSnapshot.imageSnapshot(in: appState.openItems, showingColumns: appState.imageRoomStep == .columns) else { return }
         guard let window = hostWindowOrBeep(for: appState) else { return }
         Task.immediate { await presentImagePanel(snapshot, on: window, appState: appState) }
     }
