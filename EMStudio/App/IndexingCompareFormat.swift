@@ -59,6 +59,7 @@ nonisolated enum IndexingCompareFormat {
         if noneA > 0 { parts.append("\(count(noneA, locale)) without a \(a.title) orientation") }
         if noneB > 0 { parts.append("\(count(noneB, locale)) without a \(b.title) orientation") }
         if unpaired > 0 { parts.append("\(count(unpaired, locale)) of unpaired phases") }
+        if c.a.isTurned || c.b.isTurned { parts.append("file's angles turned to match a run's") }
         return parts.joined(separator: " · ")
     }
 
@@ -115,7 +116,8 @@ nonisolated enum IndexingCompareFormat {
     private static func side(_ s: IndexingComparison.Side, _ source: IndexingCompareSource, _ i: Int, _ locale: Locale) -> String {
         guard let name = s.phaseName(at: i), let e = s.eulerDegrees(at: i) else { return "\(source.title) \(UnitDisplay.noValue)" }
         let angle = { (v: Double) in IndexingTableFormat.angle(v, locale: locale) }
-        return "\(source.title) \(name) φ₁ \(angle(e.x))° Φ \(angle(e.y))° φ₂ \(angle(e.z))°"
+        let title = s.isTurned ? source.title + " (turned)" : source.title
+        return "\(title) \(name) φ₁ \(angle(e.x))° Φ \(angle(e.y))° φ₂ \(angle(e.z))°"
     }
 
     /// Why a side has nothing to compare at point `i`: no orientation, or a phase without a point group.

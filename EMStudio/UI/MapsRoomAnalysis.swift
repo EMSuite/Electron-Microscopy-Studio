@@ -328,6 +328,12 @@ struct MapsSlipTable: View {
                     Text(verbatim: "Slip in grain \(row.id) · \(row.phaseName)")
                         .font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("maps.slip.title")
+                    if let document = session.document {
+                        Text(verbatim: MapsRoomFormat.traceOrigin(document.sampleX))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("maps.slip.traceOrigin")
+                    }
                     Table(rows, sortOrder: $sortOrder) {
                         TableColumn("Plane", value: \.id) { plane in
                             HStack(spacing: 6) {
@@ -385,7 +391,7 @@ struct MapsTextureFigures: View {
             if let texture = session.texture {
                 let figures = odf ? texture.odfSections : texture.poleFigures + (texture.inversePoleFigure.map { [$0] } ?? [])
                 let aspect = figures.map { CGFloat($0.raster.height) / CGFloat(max($0.raster.width, 1)) }.max() ?? 1
-                let selected = session.selectedRows.filter { $0.phaseID == texture.phaseID }.map(\.orientation)
+                let selected = session.selectedOrientations(phaseID: texture.phaseID)
                 let picksPhase = session.texturePhases.count > 1
                 // The figures take the pane's size, aspect kept, in as many columns as make them largest (#1060: at a fixed 150 pt the
                 // strip cut their lower third and the caption mid-word).

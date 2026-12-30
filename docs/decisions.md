@@ -1353,9 +1353,38 @@ frame is now the map's own, stated.
 and Oxford's `.h5oina` (`Scanning Rotation Angle`) can say it; the reader does not pass it on yet. The boundaries prove it for cubic metals only.
 The app's own `.ctf` holds the Indexing room's angles unchanged, so it opens with X up like the run it came from. A trace looks the same after a half turn, so the
 boundaries tell up from left but not up from down: that part follows kikuchipy's reference frames and MTEX's defaults. An Oxford file
-with an acquisition surface or a scan rotation other than zero is not corrected.
+with an acquisition surface or a scan rotation other than zero is not corrected here; the bands on its patterns do not need it (#1526).
 
 **What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
+
+## 2026-12-29 — A hexagonal cell is read in its maker's axes (#1505, #1526, #1527)
+
+**What.** Oxford's angles have the crystal's x along a* = [10-10], EDAX's, EMsoft's, orix's and our own along a = [2-1-10]. A map from
+Oxford's `.h5oina` or `.ebsp`, or a `.ctf` by Oxford, Bruker or MTEX, is turned by 30° about c before the IPF colours, the pole figures and
+the unit cell are made from it. In an EMsoft `.ctf` only hexagonal phases are, because its writer leaves trigonal ones along a. Slip is
+computed in the map's own axes, and grains of a trigonal crystal are found with the twofold axes where those axes put them. On the detector
+and in Compare the angles of an Oxford or Bruker pattern file are turned by 90° about the sample's normal as well, because kikuchipy's sample
+has X up and theirs has it left. The Maps room shows, lists and exports the file's angles. Compare shows the turned ones, because they stand
+beside a run's, and says so; its IPF-X and IPF-Y of such a file therefore differ from the Maps room's, which are along the file's own X and Y.
+
+**Why.** Every map was coloured as EDAX's and every slip trace drawn as Oxford's. On Oxford maps [10-10] and [2-1-10] were swapped; on
+EDAX maps and our own the traces of prism and pyramidal planes were 30° off about c. Measured on magnesium by the axis of the {10-12} twin,
+which is a: a median of 29.6° from x in 755 pairs of an Oxford map of AZ31, 0.4° in 514 pairs of an EDAX map of AZ31B
+(`HexagonalAxesTests`); two more maps from Oxford's software give 29.8° and 29.2°. Oxford's H5OINA specification and MTEX say the same.
+The 90° were measured on 25 patterns of a steel from an Oxford file: the bands lie on the pattern with them and miss it with 0°, 180° and
+270° (`PatternFrameTests` holds six more). kikuchipy's reference frames say the same for Oxford and Bruker. A point's two equal descriptions
+in a trigonal crystal are half a turn about a twofold axis apart; with that axis 30° off, one grain became two.
+**orix does not turn Oxford's maps, so our colours differ from orix's there, on purpose.**
+
+**What stays open.** Bruker's 90° rest on kikuchipy's documentation, not on a pattern, and Bruker's `.h5` does not say its hexagonal axes; nor
+do ASTAR's files, a map orix saved from an Oxford file and an MTEX table without a header: all are read with x along a. MTEX
+wrote a `.ctf` in the map's own axes at least up to 7.0, so one made there from an EDAX map is read wrong. The trigonal grains were tested on planted maps only.
+EMsoft's `.ctf` follows its source code; no EMsoft map was measured. The steel file states a scanning rotation of 180° and a tilt axis along X.
+Oxford counts the scan rotation from the tilt axis, so the 90° on the detector do not depend on it; they would be wrong for a file whose tilt
+axis is Y, and the reader does not check that yet (FormatoKit#238).
+Monoclinic and triclinic crystals have a choice of axes too; it is not looked at.
+
+**What would reverse it.** A twinned hexagonal map from one of these makers whose twin axis is not at a, or a pattern its own bands miss.
 
 ## 2026-12-29 — Pictures hang from the top of their pane, on a quiet ground (#1397)
 

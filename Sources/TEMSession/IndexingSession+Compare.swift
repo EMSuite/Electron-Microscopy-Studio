@@ -4,8 +4,8 @@
 //        the room's last Hough run, its last Dictionary run, that run's refinement (D-SEM-109) or the file's own indexing (the
 //        dataset's crystal map when it lies on the scan's grid), drawn side by side on the Map layer when it is an IPF layer (else
 //        IPF-Z), with the disorientation between them at every point and its histogram. The numbers are `IndexingComparison`'s (orix's `angle_with`, numpy's histogram, median and
-//        mean); the pictures `IndexingRaster`'s for a run (as the indexed map draws it) and `OrientationMaps.raster`'s for the file (as
-//        the Maps room draws it). This owner decides WHEN: the comparison is made off the main actor when Compare is switched on, a
+//        mean); the pictures `IndexingRaster`'s for a run (as the indexed map draws it) and `OrientationMaps.raster`'s for the file (turned
+//        into a run's frame, `PatternFrame`). This owner decides WHEN: the comparison is made off the main actor when Compare is switched on, a
 //        pick or the layer changes and a run of A's or B's method ends, and lands only if nothing newer was asked for meanwhile
 //        (`compareKey`); it waits while A's or B's method runs, so a run's rows never land on a result Compare is reading.
 //
@@ -69,7 +69,14 @@ nonisolated struct IndexingCompareKey: Equatable, Sendable {
 /// One side's data handed off the main actor.
 nonisolated enum IndexingCompareInput: Sendable {
     case run(IndexingResult)
-    case file(CrystalMap)
+    /// The file's own map, still in the frame of who wrote it.
+    case file(CrystalMap, EBSDFileFormat)
+
+    /// The file's map in a run's frame (`PatternFrame`); walks every point of an Oxford or Bruker map.
+    var inRunFrame: IndexingCompareInput {
+        guard case .file(let map, let format) = self else { return self }
+        return .file(PatternFrame.map(map, format: format), format)
+    }
 }
 
 extension IndexingSession {
@@ -189,9 +196,12 @@ extension IndexingSession {
     }
 
     /// The data `source` is compared from; nil while it has nothing to show (`compareAbsence`).
-    private func compareInput(_ source: IndexingCompareSource) -> IndexingCompareInput? {
+    func compareInput(_ source: IndexingCompareSource) -> IndexingCompareInput? {
         guard compareAbsence(source) == nil else { return nil }
-        if source == .file { return fileIndexing.map(IndexingCompareInput.file) }
+        if source == .file {
+            guard let fileIndexing, let format = patterns.dataset?.format else { return nil }
+            return .file(fileIndexing, format)
+        }
         return compareRun(source).map { IndexingCompareInput.run($0.result) }
     }
 
@@ -204,10 +214,12 @@ extension IndexingSession {
     }
 
     /// A and B on the scan's grid, compared (`IndexingComparison`), and drawn on `layer`: a run as the indexed map draws it (over the
-    /// navigator where it did not reach), the file as the Maps room draws it.
+    /// navigator where it did not reach), the file with its orientations in the detector's frame, as a run's are (`PatternFrame`).
     @concurrent
     nonisolated static func compared(_ a: IndexingCompareInput, _ b: IndexingCompareInput, rows: Int, columns: Int, layer: IndexingLayer,
                                      backdrop: [Float]?) async throws -> (comparison: IndexingComparison, a: [UInt8], b: [UInt8]) {
+        let a = a.inRunFrame, b = b.inRunFrame
+        try Task.checkCancellation()
         let sideA = try side(a, rows: rows, columns: columns)
         let sideB = try side(b, rows: rows, columns: columns)
         try Task.checkCancellation()
@@ -221,10 +233,11 @@ extension IndexingSession {
         case .run(let result):
             guard result.scanRows == rows, result.scanColumns == columns else { throw IndexingComparison.Refusal.differentScans }
             return IndexingComparison.Side(result)
-        case .file(let map):
-            guard let side = IndexingComparison.Side(map, scanRows: rows, scanColumns: columns) else {
+        case .file(let map, let format):
+            guard var side = IndexingComparison.Side(map, scanRows: rows, scanColumns: columns) else {
                 throw IndexingComparison.Refusal.differentScans
             }
+            side.isTurned = PatternFrame.turns(format)
             return side
         }
     }
@@ -233,7 +246,7 @@ extension IndexingSession {
         switch input {
         case .run(let result):
             return IndexingRaster.rgba(result, palette: IndexingPalette(layer: layer, phases: result.phases), backdrop: backdrop)
-        case .file(let map):
+        case .file(let map, _):
             let direction: SampleDirection = layer == .ipfX ? .x : layer == .ipfY ? .y : .z
             return OrientationMaps.raster(.ipf(direction), of: map).rgba8 ?? []
         }

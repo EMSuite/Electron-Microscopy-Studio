@@ -87,7 +87,7 @@ package final class IndexingSession {
     /// The phase whose dictionary a run against several phases is matching now (the toolbar, the map's count and Info name it); nil
     /// otherwise.
     package internal(set) var chunkPhase: String?
-    /// The dataset's own crystal map when it lies on the scan's grid (the Maps room's guard): Compare's `File`.
+    /// The dataset's own crystal map, as the file has it, when it lies on the scan's grid (the Maps room's guard): Compare's `File`.
     package private(set) var fileIndexing: CrystalMap?
 
     // MARK: Compare (IndexingSession+Compare.swift)
