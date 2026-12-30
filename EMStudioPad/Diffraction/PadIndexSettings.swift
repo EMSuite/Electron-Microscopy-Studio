@@ -30,9 +30,11 @@ struct PadIndexSettings: View {
     }
 }
 
-private struct PadIndexPhaseRows: View {
+struct PadIndexPhaseRows: View {
     let page: PadPatternPage
     let phases: PadPhaseSheets
+    /// What the standard is good for in this step, while no crystal is chosen; nil for Index's words.
+    var standardNote: String?
 
     var body: some View {
         let analysis = page.analysis
@@ -41,7 +43,7 @@ private struct PadIndexPhaseRows: View {
             if let group = analysis.crystal.structure.spaceGroupType?.internationalSymbol { InspectorValueRow("Space group", group) }
             InspectorValueRow("Lattice", DiffractionCrystal.latticeText(analysis.crystal.structure.cell, locale: UnitDisplay.reader))
         } else {
-            InspectorNote("Index compares the pattern with a crystal. The standard \(analysis.standard.name) only calibrates.")
+            InspectorNote(standardNote ?? "Index compares the pattern with a crystal. The standard \(analysis.standard.name) only calibrates.")
         }
         if let phase = PhaseServices.library.phases.first(where: { DiffractionPhases.isOutdated($0, in: analysis) }) {
             InspectorNote("Changed in My Phases since it was chosen here.")
@@ -60,7 +62,7 @@ private struct PadIndexPhaseRows: View {
     }
 }
 
-private struct PadVoltageRow: View {
+struct PadVoltageRow: View {
     let page: PadPatternPage
 
     var body: some View {

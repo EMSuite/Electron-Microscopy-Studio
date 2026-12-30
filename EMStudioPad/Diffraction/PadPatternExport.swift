@@ -76,6 +76,58 @@ struct PadPatternExportMenu: View {
         Button("Indexed Spots (CSV)\u{2026}", systemImage: "tablecells", action: { PendingEdits.run { writeSpots() } })
             .disabled(page.analysis.indexSpotRows.isEmpty || export.isWriting)
             .accessibilityIdentifier("pad.pattern.export.spots")
+        switch page.step {
+        case .calibrate, .index: EmptyView()
+        case .tiltPlan:
+            Button("Tilt List (CSV)\u{2026}", systemImage: "tablecells", action: { PendingEdits.run { writeTiltList() } })
+                .disabled(page.tiltPlan == nil || export.isWriting)
+                .accessibilityIdentifier("pad.pattern.export.tiltList")
+        case .powder:
+            Button("Powder Peaks (CSV)\u{2026}", systemImage: "tablecells", action: { PendingEdits.run { writePowder() } })
+                .disabled(export.isWriting)
+                .accessibilityIdentifier("pad.pattern.export.powder")
+            Button("Powder Profile (XY)\u{2026}", systemImage: "waveform.path", action: { PendingEdits.run { writeProfile() } })
+                .disabled(export.isWriting)
+                .accessibilityIdentifier("pad.pattern.export.powderProfile")
+        case .thickness:
+            Button("Thickness (CSV)\u{2026}", systemImage: "tablecells", action: { PendingEdits.run { writeThickness() } })
+                .disabled(page.thicknessMeasured == nil || export.isWriting)
+                .accessibilityIdentifier("pad.pattern.export.thickness")
+        }
+    }
+
+    private func write(_ text: String, _ name: String, _ type: String = "csv") {
+        export.write(name, type) { url in
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return nil
+        }
+    }
+
+    private func writeTiltList() {
+        guard let image = page.image, let plan = page.tiltPlan else { return }
+        write(ExportSnapshot.tiltListCSV(plan, image: image, openItems: items), DiffractionTiltListExport.baseName(of: image.fileName))
+    }
+
+    private func writePowder() {
+        guard let image = page.image else { return }
+        write(ExportSnapshot.powderCSV(DiffractionPowderSection.table(of: page.item, openItems: items), image: image, openItems: items),
+              DiffractionPowderExport.baseName(of: image.fileName))
+    }
+
+    /// The profile of the pattern's own crystal, as the Mac writes it.
+    private func writeProfile() {
+        guard let image = page.image else { return }
+        let table = DiffractionPowderSection.table(of: page.item, openItems: items)
+        guard let phase = table.phases.first, let text = table.xy(phase: 0) else { return export.failure = "There is no pattern to write." }
+        write(text, DiffractionPowderExport.baseName(of: image.fileName, phase: phase.name), "xy")
+    }
+
+    private func writeThickness() {
+        guard let image = page.image, let measured = page.thicknessMeasured else { return }
+        let text = ExportSnapshot.embeddingMethods(in: PadThicknessExport.csv(measured), of: image, openItems: items) {
+            PadThicknessExport.record(app: $0, source: $1, measured: measured)
+        }
+        write(text, PadThicknessExport.baseName(of: image.fileName))
     }
 
     private func chooseFigure() {

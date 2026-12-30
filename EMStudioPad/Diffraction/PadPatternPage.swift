@@ -18,7 +18,7 @@ import TEMCore
 import TEMSession
 
 nonisolated enum PadPatternTool: String, CaseIterable { case adjust, spot }
-nonisolated enum PadPatternStep: String, CaseIterable { case calibrate = "Calibrate", index = "Index", thickness = "Thickness" }
+nonisolated enum PadPatternStep: String, CaseIterable { case calibrate = "Calibrate", index = "Index", tiltPlan = "Tilt Plan", powder = "Powder", thickness = "Thickness" }
 
 @Observable
 final class PadPatternPage: Identifiable {
@@ -36,9 +36,15 @@ final class PadPatternPage: Identifiable {
             tool = .adjust
             cancelCalibrating()
             goOn()
+            if step == .powder { openPowder() }
             refresh()
         }
     }
+    /// The other pattern the tilt axis is calibrated from.
+    var tiltPartnerID: OpenItem.ID?
+    /// The calculated peak picked in Powder.
+    private(set) var powderPeakID: PowderRow.ID?
+    @ObservationIgnored private var hasOpenedPowder = false
     /// The Materials Project's candidates for Find Phases.
     @ObservationIgnored let phaseSearch = MaterialsProjectPhaseSearch()
     /// The standard's ring is being picked: the bottom line's button calibrates.
@@ -175,11 +181,33 @@ final class PadPatternPage: Identifiable {
         refresh()
     }
 
+    func selectZoneAxis(_ uvw: SIMD3<Int>?) {
+        goOn()
+        item.diffractionHolder.selected = uvw
+    }
+
+    func selectPowderPeak(_ id: PowderRow.ID?) {
+        goOn()
+        powderPeakID = id
+    }
+
+    /// The Mac's section starts on X-rays. Here the step begins with the pattern's own rings, unless its powder pattern was set up before.
+    private func openPowder() {
+        guard !hasOpenedPowder else { return }
+        hasOpenedPowder = true
+        if item.diffractionPowder.work == nil { item.diffractionPowder.setKind(.rings) }
+    }
+
+    func refuse(_ title: String, _ reason: String) { refusal = Refusal(title: title, reason: reason) }
+
     /// The person goes on: what was refused is answered.
     func goOn() { refusal = nil }
 
     /// A step was undone or redone, or no longer fitted. What it ended is said.
-    func stepped(_ outcome: UndoOutcome) {
+    /// - Parameter shown: The step it was made in; unseen, an undo looks like none.
+    func stepped(_ outcome: UndoOutcome, in shown: PadPatternStep? = nil) {
+        // Not out of a calibration: leaving that is a step itself.
+        if let shown, !isCalibrating { step = shown }
         goOn()
         if !outcome.ran {
             refusal = Refusal(title: outcome.direction == .undo ? "Not undone" : "Not redone", reason: "\(outcome.name.text) no longer fits what is there now.")
