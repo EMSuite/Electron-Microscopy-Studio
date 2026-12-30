@@ -19,11 +19,15 @@ struct PadMapsRoom: View {
     let export: PadExport
 
     static let mapPane = "map", secondPane = "second", texturePane = "texture"
+    /// The proportions of what stands beside the map: as an image it gets an equal share of the room, where a field takes what is left.
+    private static let figureSize = CGSize(width: 1000, height: 1200)
+    /// The settings hold the large key; the map has the small one while they are closed.
+    @State private var showsSettings = false
 
     var body: some View {
         PadFrame(state: frame, document: document, steps: steps, step: $room.step, stage: stage, sentence: sentence, undo: PadUndo(room.undo)) { context in
             switch context.id {
-            case Self.mapPane: PadMapPicture(room: room, context: context, hasKey: room.step == .maps).id(room.fileID)
+            case Self.mapPane: PadMapPicture(room: room, context: context, hasKey: room.step == .maps && !showsSettings).id(room.fileID)
             case Self.secondPane: PadMapSecondPicture(room: room, context: context)
             default: PadTexturePicture(texture: room.texture, context: context)
             }
@@ -31,6 +35,8 @@ struct PadMapsRoom: View {
             if room.step == .texture { EmptyView() } else if room.second == .boundaries { PadBoundaryTable(room: room) } else { PadGrainTable(room: room) }
         } settings: {
             PadMapsSettings(room: room)
+                .onAppear { showsSettings = true }
+                .onDisappear { showsSettings = false }
         } export: {
             PadMapsExportMenu(room: room, export: export)
         }
@@ -60,8 +66,8 @@ struct PadMapsRoom: View {
     private var stage: PadStage<PadMapTool> {
         let canvas = room.canvas, isTexture = room.step == .texture
         let map = PadPane(id: Self.mapPane, name: "Map", size: canvas.image, zoom: canvas.zoom)
-        let beside = PadPane(id: isTexture ? Self.texturePane : Self.secondPane, name: isTexture ? "Pole figure" : room.second.rawValue, kind: .field,
-                             isStill: true, zoom: room.secondZoom)
+        let beside = PadPane(id: isTexture ? Self.texturePane : Self.secondPane, name: isTexture ? "Pole figure" : room.second.rawValue,
+                             size: Self.figureSize, isStill: true, zoom: room.secondZoom)
         return PadStage(panes: isTexture ? [beside, map] : [map, beside], tools: PadMapTool.allCases.map(\.pictureTool), tool: $room.tool,
                         results: isTexture ? .none : .filling)
     }

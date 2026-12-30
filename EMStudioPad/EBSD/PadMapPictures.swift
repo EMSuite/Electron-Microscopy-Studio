@@ -172,14 +172,16 @@ private struct PadFieldPane<Switch: View, Content: View>: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // `clear` can reach past the view, which the frame clips.
+        let place = context.clear.intersection(CGRect(origin: .zero, size: context.size))
         VStack(spacing: 12) {
             // Segments do not grow with the text.
             if textSize.isAccessibilitySize { chooser.pickerStyle(.menu) } else { chooser.pickerStyle(.segmented).fixedSize() }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(12)
-        .frame(width: max(context.clear.width, 0), height: max(context.clear.height, 0))
-        .position(x: context.clear.midX, y: context.clear.midY)
+        .frame(width: place.isNull ? 0 : place.width, height: place.isNull ? 0 : place.height)
+        .position(x: place.isNull ? 0 : place.midX, y: place.isNull ? 0 : place.midY)
     }
 }
 
@@ -240,6 +242,8 @@ private struct PadMapCrystal: View {
 struct PadTexturePicture: View {
     @Bindable var texture: PadTexture
     let context: PadPictureContext
+    /// The heading, the reading, the scale and the caption, in points.
+    @ScaledMetric private var words = 190.0
 
     var body: some View {
         PadFieldPane(context: context) {
@@ -251,7 +255,14 @@ struct PadTexturePicture: View {
             .accessibilityIdentifier("pad.maps.figure")
         } content: {
             if let figure = texture.figure {
-                ScrollView { OrientationFigures([figure]).id(figure.id) }.scrollBounceBehavior(.basedOnSize)
+                GeometryReader { room in
+                    // As large as the words above and below it leave, and never so wide that the shared view sets two columns.
+                    let side = min(max(min(room.size.width, room.size.height - words), 220), 460)
+                    ScrollView {
+                        OrientationFigures([figure]).id(figure.id).frame(width: side).frame(maxWidth: .infinity)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
             } else if texture.isWorking {
                 ProgressView().controlSize(.large)
             } else {
