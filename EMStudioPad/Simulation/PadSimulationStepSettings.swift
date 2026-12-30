@@ -173,6 +173,12 @@ struct PadSpotSettings: View {
                 PadThicknessRow(page: page)
                 PadStoredThickness(page: page)
                 if !model.isComputing, let absence = model.dynamicalAbsence(crystal: page.crystal, zoneAxis: analysis.simulation.zoneAxis) { InspectorWarning(absence) }
+                if model.thermal != nil {
+                    InspectorActionRow {
+                        Button("Let the Atoms Rest") { page.setLens(.turnOffFrozenPhonons) { $0.model.useThermalVibrations(false, crystal: page.crystal) } }
+                            .accessibilityIdentifier("pad.simulation.rest")
+                    }
+                }
                 if let offAxis = page.item.dynamicalOffAxis { InspectorWarning(offAxis) }
                 if let beams = page.item.dynamicalBeams { InspectorNote(beams.methodLine(locale: .autoupdatingCurrent)) }
             } else {
@@ -333,7 +339,7 @@ struct PadCBEDSettings: View {
             InspectorNote("One run stores a pattern about every \(UnitDisplay.number(model.settings.thicknessStepNM, digits: 3)) nm.")
         }
         InspectorSection("Pattern") {
-            InspectorSwitchRow("Disk names", isOn: Binding(get: { page.namesDisks }, set: { page.namesDisks = $0 })).accessibilityIdentifier("pad.cbed.names")
+            InspectorSwitchRow("Disc names", isOn: Binding(get: { page.namesDisks }, set: { page.namesDisks = $0 })).accessibilityIdentifier("pad.cbed.names")
             InspectorRow("Angular step") {
                 PadNumber(title: "Angular step", value: model.settings.angularStepMrad, digits: 3, unit: "mrad/px") { new in
                     if page.takes(new, in: CBEDSettings.angularStepRangeMrad, "mrad/px") { page.setCBED(.changeAngularStep) { $0.angularStepMrad = new } }

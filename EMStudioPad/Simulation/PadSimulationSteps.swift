@@ -50,7 +50,8 @@ enum PadSimulationSteps {
         case .lens:
             if name == .changeVoltage { return step == .crystal ? .diffraction : nil }
             let isShared = name == .changeSphericalAberration || name == .turnOnFrozenPhonons || name == .turnOffFrozenPhonons || name == .changeConfigurations
-            return isShared && step == .stem ? nil : .hrtem
+            // The dynamical spots say by themselves whether the atoms vibrate.
+            return isShared && (step == .stem || step == .diffraction && isDynamical) ? nil : .hrtem
         case .cbed: return .cbed
         case .stem: return .stem
         case .particles, .fft, .holder, .precipitate, .powder: return nil
