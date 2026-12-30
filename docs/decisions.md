@@ -1438,3 +1438,14 @@ among them; a file goes to its room by its content, so an `.emd` with an image o
 narrow panel together.
 
 **What would reverse it.** The state of the other rooms, which comes along unused, costing noticeable memory or launch time on iPad.
+
+## 2026-12-30 — The EELS room on iPad: three steps, and one edge's windows in hand at a time (#1302)
+
+**What.** `PadEELS` owns a Mac `AppState` of which only the EELS room is used, as the EDS room does. The steps are Thickness, Edges and Fit; a
+file with a core loss opens at Edges, one without at Thickness. Under Edges the spectrum stands alone and shows the chosen edge large, on a linear
+axis. Only that edge's two windows have grips; the edges over the spectrum choose another. The limits are the Mac's
+(`EELSEdgeWindows.moved`), and one drag is one step of the undo. A tap on a map adds that pixel's spectra, which the Mac shows with Option held.
+
+**Why.** Windows of neighbouring edges overlap, and on a spectrum of 1500 eV their ends stand closer than a finger is wide.
+
+**What would reverse it.** People who compare the windows of two edges while they move one.
