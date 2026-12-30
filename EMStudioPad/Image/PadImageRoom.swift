@@ -53,6 +53,10 @@ struct PadImageRoom: View {
         .onChange(of: page?.measurements.marks.count { $0.kind == .profile }) { old, new in
             if old == 0, new == 1 { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
         }
+        // So does the first table of particles.
+        .onChange(of: particles.map { $0.analysis.report != nil }) { old, new in
+            if old == false, new == true { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
+        }
     }
 
     /// What the bottom line says about an export or a failure stands until the person goes on: the next mark, tool or image takes the line back.

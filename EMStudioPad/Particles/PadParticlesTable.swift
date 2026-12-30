@@ -23,7 +23,7 @@ struct PadParticlesTable: View {
         if let report = page.analysis.report, let scale = page.scale {
             let rows = page.rows, isWide = width >= columns + 5 * 12 + 24
             VStack(alignment: .leading, spacing: 0) {
-                summary(report, scale)
+                summary(report)
                 if isWide, !rows.isEmpty {
                     PadTableColumns { ForEach(ParticleTableFormat.titles(unit: scale.unit), id: \.self) { Text($0) } }
                         .padTableHeader()
@@ -40,25 +40,26 @@ struct PadParticlesTable: View {
         }
     }
 
-    private func summary(_ report: ParticleReport, _ scale: ParticleScale) -> some View {
+    private func summary(_ report: ParticleReport) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 12) {
-                words(report, scale).fixedSize()
+                words(report).fixedSize()
                 Spacer(minLength: 12)
                 orderMenu
             }
             VStack(alignment: .leading, spacing: 0) {
-                words(report, scale).fixedSize(horizontal: false, vertical: true)
+                words(report).fixedSize(horizontal: false, vertical: true)
                 orderMenu
             }
         }
         .padding(.horizontal, 12)
     }
 
-    private func words(_ report: ParticleReport, _ scale: ParticleScale) -> some View {
+    private func words(_ report: ParticleReport) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(ParticleFormat.counts(report.summary))
-            Text(ParticleFormat.density(report.summary, scale: scale)).foregroundStyle(.padSecondary)
+            // The density is per the image's own unit, whatever the lengths are read in.
+            if let image = page.image { Text(ParticleFormat.density(report.summary, scale: ParticleCompute.scale(of: image))).foregroundStyle(.padSecondary) }
             if let databar = ParticleFormat.databar(report) { Text(databar).foregroundStyle(.padSecondary) }
         }
         .font(.subheadline)

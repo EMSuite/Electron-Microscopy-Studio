@@ -1467,7 +1467,8 @@ before it lifts. The box on the canvas is one type for this step and FFT (`PadRe
 **Picked.** The outlines are drawn, not marks of the canvas: an image has thousands, and a mark each would be a handle and a VoiceOver
 element each. The table speaks for them. The Region tool is there before the first run, where the design has no tools: labels burnt into a
 picture count as particles until a region leaves them out. The region's corners show only with that tool, or they would catch the touches
-meant for particles.
+meant for particles. Lengths are read in nanometres where the file says a small pixel in micrometres; the CSV keeps the file's unit, as on
+the Mac.
 
 **Not yet.** Adding a particle by hand, which the design draws: the Mac has none, and what it would do to the count and the CSV is open.
 

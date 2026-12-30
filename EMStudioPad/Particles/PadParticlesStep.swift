@@ -58,13 +58,16 @@ extension PadParticlesPage {
                            detail: row.counted ? size : "\(size). The edge cuts it, so it is not counted.")
     }
 
+    private func length(_ pixels: Double, _ scale: ParticleScale) -> String { "\(ParticleFormat.number(pixels * scale.perPixel)) \(scale.unit)" }
+
     private func sentence(for summary: ParticleSummary, scale: ParticleScale) -> PadSentence {
         let words = ParticleFormat.sizes(summary, scale: scale)
         guard summary.counted > 0 else { return PadSentence(.check, summary.total == 0 ? "No particles found" : "No particle is counted", detail: words) }
         let count = summary.counted == 1 ? "1 particle" : "\(summary.counted) particles"
         guard let mean = summary.meanLengthPx else { return PadSentence(.result, count) }
         let doubt = renderNote ?? (scale.isCalibrated ? nil : "The image has no scale, so this is in pixels.")
-        return PadSentence(doubt == nil ? .result : .check, "\(count), mean length \(ParticleFormat.number(mean * scale.perPixel)) \(scale.unit)", detail: doubt ?? words)
+        let others = [summary.medianLengthPx.map { "Median length \(length($0, scale))" }, summary.meanWidthPx.map { "mean width \(length($0, scale))" }].compactMap(\.self)
+        return PadSentence(doubt == nil ? .result : .check, "\(count), mean length \(length(mean, scale))", detail: doubt ?? others.joined(separator: ", ") + ".")
     }
 }
 

@@ -153,6 +153,7 @@ private struct PadWholeNumberRow: View {
                 let new = min(max(typed, range.lowerBound), range.upperBound)
                 if new != value { set(new) }
             }
+            .keyboardType(.numberPad)
         }
     }
 }

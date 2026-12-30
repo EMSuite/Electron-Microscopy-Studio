@@ -56,7 +56,7 @@ final class PadParticlesPage: PadRegionOwner {
     var image: CalibratedImage? { item.session.image }
     var undoManager: UndoManager? { window() }
     /// The unit the lengths are said in; pixels for an image without a scale.
-    var scale: ParticleScale? { image.map(ParticleCompute.scale(of:)) }
+    var scale: ParticleScale? { image.map { ParticleCompute.scale(of: $0).forReading } }
 
     // MARK: The canvas
 

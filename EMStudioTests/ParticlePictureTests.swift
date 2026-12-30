@@ -7,6 +7,7 @@ import CoreGraphics
 import Foundation
 import ImagoCore
 import ShellUndo
+import TEMBase
 import TEMCore
 import TEMSession
 import XCTest
@@ -109,6 +110,18 @@ nonisolated final class ParticlePictureTests: XCTestCase {
             XCTAssertEqual(rows.map(\.note), ["", "edge"], order.rawValue)
         }
         XCTAssertEqual(ParticleOrder.area.rows(report, scale: scale, countedOnly: true).map(\.area), [50])
+    }
+
+    /// Red under: a length a thousand times off, or an image's own unit changed where it reads well.
+    func testALengthIsReadInNanometresWhereAPixelIsSmall() throws {
+        let micro = UnitDisplay.label("um"), scale = ParticleScale(perPixel: 0.00164, unit: micro), read = scale.forReading
+        XCTAssertEqual(read.unit, "nm")
+        XCTAssertEqual(read.perPixel, 1.64, accuracy: 1e-12)
+        let long = try XCTUnwrap(try Self.report().objects.first(where: \.isCounted))
+        XCTAssertEqual(ParticleRow(long, scale: read).area, ParticleRow(long, scale: scale).area * 1e6, accuracy: 1e-6)
+        for same in [ParticleScale(perPixel: 0.4, unit: micro), ParticleScale(perPixel: 0.01, unit: "nm"), ParticleScale(perPixel: 1, unit: "px")] {
+            XCTAssertEqual(same.forReading, same)
+        }
     }
 
     // MARK: What is said
