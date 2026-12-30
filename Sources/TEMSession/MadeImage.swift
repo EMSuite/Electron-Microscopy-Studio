@@ -210,17 +210,21 @@ extension OpenItem {
         if fft.work?.spots?.isEmpty == false {
             return "Spots are measured on this image's FFT, and this would change the picture under them. Remove the spots in the FFT step first."
         }
+        if !columns.edits.isEmpty {
+            return "Atom columns were added or deleted by hand on this image, and this would change the picture under them. "
+                + "Undo that, or choose Start Over in the File menu first."
+        }
         return diffraction.work == nil ? nil : Self.diffractionWork
     }
 
     /// What `refusal(of:)` looks at. A refusal shown is out of date once this has changed.
     package struct EditObstacles: Equatable {
-        let marks: [ImageMark.ID], handScale: HandScale?, spots: Int, isFitting: Bool, hasDiffractionWork: Bool, hasStage: Bool, isBehind: Bool
+        let marks: [ImageMark.ID], handScale: HandScale?, spots: Int, columnEdits: Int, isFitting: Bool, hasDiffractionWork: Bool, hasStage: Bool, isBehind: Bool
     }
 
     package var editObstacles: EditObstacles {
         EditObstacles(marks: measurements.marks.map(\.id), handScale: measurements.handScale, spots: fft.work?.spots?.count ?? 0,
-                      isFitting: diffraction.isFitting, hasDiffractionWork: diffraction.work != nil, hasStage: diffractionHolder.work != nil,
+                      columnEdits: columns.edits.count, isFitting: diffraction.isFitting, hasDiffractionWork: diffraction.work != nil, hasStage: diffractionHolder.work != nil,
                       isBehind: made?.isBehind ?? false)
     }
 

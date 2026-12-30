@@ -165,7 +165,8 @@ extension AppState {
     /// The result the line above the picture says of the atom columns now; nil while it says something else.
     var columnsLine: String? {
         guard navigation.workspaceArea == .image, imagingStep == .columns, let step = nextStep,
-              step == currentColumns(locale: .autoupdatingCurrent) else { return nil }
+              // A sum's own warnings stand behind the columns' (`nextStep`): the line says the columns' result all the same.
+              step.text == currentColumns(locale: .autoupdatingCurrent)?.text else { return nil }
         return step.text
     }
 

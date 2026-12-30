@@ -1073,7 +1073,8 @@ switch for every document is not a room's (control-placement).
 **What.** Align and Sum opens the sum as a new image, in a tab of its own; the first edit of a file (crop, turn, flip, bin, smooth) opens a copy and is made there.
 Both are measured and exported in every room as any image is. The methods record names the file they come from and lists how they were made.
 The file, its marks and its saved work stay untouched. A new sum takes the place of the last one while nothing was done with that one;
-otherwise it opens beside it. An edit that moves the picture is refused while marks are on it, and every edit while FFT spots or work in the Diffraction room are.
+otherwise it opens beside it. An edit that moves the picture is refused while marks are on it, and every edit while FFT spots,
+atom columns added or deleted by hand or work in the Diffraction room are.
 What to doubt about a sum is said in the Image, FFT and Diffraction rooms, and a pixel size set by hand on the file stays "set by hand" on the copy.
 
 **Why.** Marks and spots are places in pixels. An image whose pixels change under them would show old numbers on a new picture. ImageJ

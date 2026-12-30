@@ -72,7 +72,8 @@ extension ExportSnapshot {
             text = ColumnFormat.csv(shown, in: report, fileName: fileName)
         }
         guard let source = imageSource(of: item, image: image, software: software) else { return text }
-        let record = ColumnFormat.record(report, distances: distances, strain: strain, app: methodsApp(), source: source, exportKind: table.exportKind)
+        let record = withMadeSteps(ColumnFormat.record(report, distances: distances, strain: strain, app: methodsApp(), source: source,
+                                                       exportKind: table.exportKind), of: item)
         return (try? ExportMethods.embedding(leaveOutFileNames ? record.withoutFileNames() : record, inText: text)) ?? text
     }
 
