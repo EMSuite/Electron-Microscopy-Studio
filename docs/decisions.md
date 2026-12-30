@@ -1426,3 +1426,15 @@ beside the beam, and nobody can drag a circle onto a ring they do not see. A pat
 (`PadImages`), and the switch between them needs no second read.
 
 **What would reverse it.** A ring of the shared canvas's own.
+
+## 2026-12-30 — The EDS room on iPad keeps the Mac's state and has three steps (#1302)
+
+**What.** `PadEDS` owns a Mac `AppState` of which only the EDS room is used, so elements, fit, kept work, SEM additions and exports are the Mac's own
+code. The steps are Elements (the spectrum alone), Maps and Composition; the settings show the sections of the step on screen. An opening ends when
+the spectra are there, and Auto ID goes on by itself. The room lists every extension the Mac's EDS room reads, Velox `.emd` and HyperSpy `.hspy`
+among them; a file goes to its room by its content, so an `.emd` with an image only opens as an image.
+
+**Why.** A second model for iPad would be a second place for the numbers to go wrong. Element maps, periodic table and method do not fit one
+narrow panel together.
+
+**What would reverse it.** The state of the other rooms, which comes along unused, costing noticeable memory or launch time on iPad.
