@@ -87,16 +87,17 @@ struct PadPhaseChooser: View {
 
     private func row(_ crystal: DiffractionCrystal, source: String?, isInUse: Bool, id: String) -> some View {
         Button {
-            if !isInUse { page.use(crystal) }
+            // The crystal in use again: a CIF refused after it is put aside.
+            if !isInUse || page.analysis.cifRefusal != nil { page.use(crystal) }
             dismiss()
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(crystal.name).foregroundStyle(.primary)
+                    Text(crystal.name).foregroundStyle(Color.primary)
                     Text([crystal.structure.spaceGroupType?.internationalSymbol, DiffractionCrystal.latticeText(crystal.structure.cell, locale: UnitDisplay.reader)]
                         .compactMap(\.self).joined(separator: " \u{00B7} "))
-                        .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                    if let source { Text(source).font(.subheadline).foregroundStyle(.secondary) }
+                        .font(.subheadline).monospacedDigit().foregroundStyle(Color.secondary)
+                    if let source { Text(source).font(.subheadline).foregroundStyle(Color.secondary) }
                 }
                 Spacer(minLength: 8)
                 if isInUse { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }

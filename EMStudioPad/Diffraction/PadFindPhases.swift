@@ -44,22 +44,39 @@ struct PadFindPhases: View {
         .onDisappear { page.stopFinding() }
     }
 
-    private enum Need { case scale, marks }
+    private enum Need {
+        case scale, voltage, marks
+
+        var text: String {
+            switch self {
+            case .scale: "The pattern has no scale yet. Calibrate it first."
+            case .voltage: "Spots need the microscope\u{2019}s voltage. Type it in Settings."
+            case .marks: "Nothing is measured yet. Fit a ring, or touch some spots."
+            }
+        }
+
+        var button: String {
+            switch self {
+            case .scale: "Go to Calibrate"
+            case .voltage: "Set Voltage"
+            case .marks: "Measure Spots"
+            }
+        }
+    }
 
     private var need: Need? {
         guard let image = page.image else { return nil }
         if page.calibration == nil { return .scale }
         if DiffractionPhaseFinder.pattern(analysis: page.analysis, image: image) != nil { return nil }
-        // Spots need the voltage too; the step Index asks for it.
-        return .marks
+        return page.analysis.volts(for: image) == nil && page.analysis.spots.contains { $0.row != nil } ? .voltage : .marks
     }
 
     private func needs(_ need: Need) -> some View {
         Section {
-            Text(need == .scale ? "The pattern has no scale yet. Calibrate it first." : "Nothing is measured yet. Fit a ring, or touch some spots.")
-            if need == .marks, page.image.flatMap({ page.analysis.volts(for: $0) }) == nil { Text("Spots also need the microscope\u{2019}s voltage, in the settings of Index.") }
-            Button(need == .scale ? "Go to Calibrate" : "Measure Spots") {
-                page.step = .calibrate
+            Text(need.text)
+            Button(need.button) {
+                // The voltage is in the settings behind this sheet.
+                if need != .voltage { page.step = .calibrate }
                 if need == .marks { page.tool = .spot }
                 dismiss()
             }
@@ -147,12 +164,12 @@ struct PadFindPhases: View {
         return Button { selection = isSelected ? nil : row.id } label: {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.name).foregroundStyle(.primary)
-                    Text([row.formula, row.spaceGroup].filter { !$0.isEmpty && $0 != row.name }.joined(separator: " \u{00B7} ")).foregroundStyle(.secondary)
-                    Text(facts.joined(separator: " \u{00B7} ")).foregroundStyle(.secondary)
+                    Text(row.name).foregroundStyle(Color.primary)
+                    Text([row.formula, row.spaceGroup].filter { !$0.isEmpty && $0 != row.name }.joined(separator: " \u{00B7} ")).foregroundStyle(Color.secondary)
+                    Text(facts.joined(separator: " \u{00B7} ")).foregroundStyle(Color.secondary)
                 }
                 Spacer(minLength: 8)
-                if row.refusal == nil { Text("Explains \(DiffractionPhaseText.explains(row))").foregroundStyle(.primary) }
+                if row.refusal == nil { Text("Explains \(DiffractionPhaseText.explains(row))").foregroundStyle(Color.primary) }
                 Image(systemName: "checkmark").foregroundStyle(.tint).opacity(isSelected ? 1 : 0).accessibilityHidden(true)
             }
             .font(.subheadline.monospacedDigit())
@@ -171,7 +188,7 @@ struct PadFindPhases: View {
                 if let tie = result.tieSentence(shown.tie) { Text(tie) }
             }
             if let weak = result.weakSentence { Label(weak, systemImage: "exclamationmark.triangle") }
-            if let note = result.materialsProjectNote { Text(note).foregroundStyle(.secondary) }
+            if let note = result.materialsProjectNote { Text(note).foregroundStyle(Color.secondary) }
         }
         .font(.subheadline)
     }

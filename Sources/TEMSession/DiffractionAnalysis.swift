@@ -188,6 +188,10 @@ package final class DiffractionAnalysis {
         // Written out: Periphery reads a synthesized == as never reading the fields.
         package static func == (a: IndexScaleKey, b: IndexScaleKey) -> Bool { a.ring == b.ring && a.typed == b.typed && a.ellipse == b.ellipse }
     }
+    package nonisolated struct IndexSettings: Equatable {
+        var fitScale: Bool
+        var tolerancePercent: Double
+    }
     private var scaleKey: IndexScaleKey { IndexScaleKey(ring: ringCalibration, typed: typedDeltaQ, ellipse: calibratingEllipse) }
     @ObservationIgnored private var listCache: (key: String, list: KinematicReflectionList?, failure: String?)?
     @ObservationIgnored private var familiesCache: [String: [(name: String, d: Double, family: ReflectionFamily)]] = [:]
@@ -197,6 +201,8 @@ package final class DiffractionAnalysis {
     @ObservationIgnored private var addedCache: (key: String, spots: [PatternIndexing.AddedSpot])?
     /// The beam energy Index's answer was found at (V).
     private var indexVolts: Double?
+    /// The settings Index's answer was found with (`indexSettingsChanged`).
+    private var indexSettings: IndexSettings?
     @ObservationIgnored private var boundSize: (Int, Int)?
     /// The beam was looked for once on this pattern (`findCentreOnOpen`).
     @ObservationIgnored private var centreSearched = false
@@ -752,7 +758,7 @@ package final class DiffractionAnalysis {
         isIndexing = true
         indexUndo = undoManager
         failure = nil
-        let started = scaleKey, startedSpots = spots
+        let started = scaleKey, startedSpots = spots, with = IndexSettings(fitScale: fitScale, tolerancePercent: tolerancePercent)
         let marked = spots.compactMap { s in
             s.row.flatMap { r in s.column.map { c in PatternIndexing.Mark(id: s.id, row: r, column: c, intensity: s.intensity) } }
         }
@@ -799,27 +805,27 @@ package final class DiffractionAnalysis {
             }
             if Task.isCancelled { return }
             let landed = ranAt
-            await self?.landIndex(outcome, found: found, generation: gen, scale: started, spots: startedSpots, volts: volts, centre: landed)
+            await self?.landIndex(outcome, found: found, generation: gen, scale: started, spots: startedSpots, volts: volts, settings: with, centre: landed)
         }
         indexTask = task
         return task
     }
 
     private func landIndex(_ outcome: PatternIndexing.Outcome, found: [PatternIndexing.Mark]?, generation gen: Int, scale started: IndexScaleKey,
-                           spots startedSpots: [MeasuredSpot], volts: Double, centre ranAt: DiffractionCentre) {
+                           spots startedSpots: [MeasuredSpot], volts: Double, settings: IndexSettings, centre ranAt: DiffractionCentre) {
         guard gen == indexGeneration else { return }
         isIndexing = false
         indexTask = nil
         // The scale or the spots changed while Index ran (a ring fit landed, Δq typed, a spot clicked or removed): its answer was
         // measured under the old ones.
         guard started == scaleKey, startedSpots == spots else { return }
-        steps.perform(.index, in: indexUndo) { $0.takeIndex(outcome, found: found, scale: started, volts: volts, centre: ranAt) }
+        steps.perform(.index, in: indexUndo) { $0.takeIndex(outcome, found: found, scale: started, volts: volts, settings: settings, centre: ranAt) }
         onEvent?(.indexed(outcome, solutions: solutions.count))
     }
 
     /// Index's answer, with the spots it found and the centre it refined.
     private func takeIndex(_ outcome: PatternIndexing.Outcome, found: [PatternIndexing.Mark]?, scale started: IndexScaleKey, volts: Double,
-                           centre ranAt: DiffractionCentre) {
+                           settings: IndexSettings, centre ranAt: DiffractionCentre) {
         if let found {
             // The found spots become ordinary marks, each at the kit's centre, with its intensity.
             spots = found.map { MeasuredSpot(id: $0.id, clickRow: $0.row, clickColumn: $0.column, row: $0.row, column: $0.column, radius: nil,
@@ -830,6 +836,7 @@ package final class DiffractionAnalysis {
         if rings.isEmpty, !isFitting { centre = ranAt }
         indexOutcome = outcome
         indexVolts = volts
+        indexSettings = settings
         indexScaleKey = started
         indexedSpots = spots.map(\.id)
         indexCentre = ranAt
@@ -845,6 +852,11 @@ package final class DiffractionAnalysis {
     /// The scale changed since Index answered: its fitted |q| over |g|, its misfit and its verdict were measured under the old
     /// one. The overlay draws its orientation at |g| until Index runs again; the header says so.
     package var indexIsStale: Bool { indexOutcome != nil && indexScaleKey != scaleKey }
+
+    /// Fit scale, the tolerance or the beam energy is another one than Index's answer was found with.
+    package func indexSettingsChanged(image: CalibratedImage) -> Bool {
+        indexOutcome != nil && (indexSettings != IndexSettings(fitScale: fitScale, tolerancePercent: tolerancePercent) || indexVolts != volts(for: image))
+    }
 
     /// A spot was removed or added since Index answered (#784): its answer was the old spots'. The header says so; the overlay keeps
     /// the orientation until Index runs again.
@@ -1072,6 +1084,7 @@ package final class DiffractionAnalysis {
         package struct Answer: Equatable {
             var outcome: PatternIndexing.Outcome?
             var volts: Double?
+            var settings: IndexSettings?
             var scale: IndexScaleKey?
             var spots: [UUID]
             var centre: DiffractionCentre?
@@ -1112,7 +1125,7 @@ package final class DiffractionAnalysis {
                      tolerancePercent: tolerancePercent, scale: Setup.Scale(calibration: ringCalibration, family: calibratedFamily),
                      typedDeltaQ: typedDeltaQ, typedBeamKV: typedBeamKV, pitchMM: pitchMM, cameraLengthMM: cameraLengthMM, rings: rings, spots: spots,
                      fitScale: fitScale,
-                     answer: Setup.Answer(outcome: indexOutcome, volts: indexVolts, scale: indexScaleKey, spots: indexedSpots, centre: indexCentre,
+                     answer: Setup.Answer(outcome: indexOutcome, volts: indexVolts, settings: indexSettings, scale: indexScaleKey, spots: indexedSpots, centre: indexCentre,
                                           solution: solutionIndex),
                      overlay: Setup.Overlay(settings: settings, isTurnedByHand: isTurnedByHand), isOverlayShown: simulation.isShown)
     }
@@ -1151,6 +1164,7 @@ package final class DiffractionAnalysis {
         fitScale = setup.fitScale
         indexOutcome = setup.answer.outcome
         indexVolts = setup.answer.volts
+        indexSettings = setup.answer.settings
         indexScaleKey = setup.answer.scale
         indexedSpots = setup.answer.spots
         indexCentre = setup.answer.centre

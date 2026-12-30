@@ -501,6 +501,7 @@ struct DiffractionOrientationRows: View {
     @State private var draft: String?
     @State private var refused: String?
     @FocusState private var editing: Bool
+    @State private var edit = UUID()
 
     var body: some View {
         let settings = analysis.simulation
@@ -511,6 +512,9 @@ struct DiffractionOrientationRows: View {
                 .focused($editing)
                 .onSubmit { commit() }
                 .onChange(of: editing) { if !editing { commit() } }
+                // Index takes a zone axis still being typed first, so it never replaces the answer afterwards.
+                .onChange(of: draft) { if draft == nil { PendingEdits.forget(edit) } else { PendingEdits.register(edit, commit: commit) } }
+                .onDisappear { PendingEdits.forget(edit) }
                 .help("The beam direction [u v w]: \"[1 1 0]\", \"1 1 0\", \"110\" or \"1̄10\"")
                 .accessibilityIdentifier("diffraction.simulation.zone")
         }

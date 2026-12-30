@@ -20,7 +20,7 @@ nonisolated enum PadIndexNeed: Equatable {
         case .centre: "No centre yet"
         case .scale: "The pattern has no scale"
         case .voltage: "The file names no voltage"
-        case .phase: "Which crystal is it?"
+        case .phase: "Choose the crystal"
         case .crystal: "The crystal cannot be used"
         }
     }
@@ -30,17 +30,10 @@ nonisolated enum PadIndexNeed: Equatable {
         case .centre: "Index measures from the direct beam."
         case .scale: "Index compares spacings: calibrate the pattern first."
         case .voltage: "Type the microscope\u{2019}s voltage in Settings."
-        case .phase: "Choose its phase, or let Find Phases compare several."
+        case .phase: "Index needs its phase. Find Phases in Settings compares several."
         case .crystal(let why): why.asSentence
         }
     }
-}
-
-/// The settings an Index run read that leave its answer on screen when they change.
-nonisolated struct PadIndexSetup: Equatable {
-    let fitScale: Bool
-    let tolerancePercent: Double
-    let volts: Double?
 }
 
 nonisolated enum PadIndexWords {
@@ -91,13 +84,11 @@ extension PadPatternPage {
         return .crystal(analysis.crystalFailure ?? "It has no list of reflections")
     }
 
-    var indexSetup: PadIndexSetup {
-        PadIndexSetup(fitScale: analysis.fitScale, tolerancePercent: analysis.tolerancePercent, volts: image.flatMap { analysis.volts(for: $0) })
-    }
+    private var indexSettingsChanged: Bool { image.map { analysis.indexSettingsChanged(image: $0) } ?? false }
 
     /// Whether Index would read something else now than it did for the answer on screen.
     var indexIsOutdated: Bool {
-        analysis.indexIsStale || analysis.indexCentreMoved || analysis.indexSpotsChanged || (indexedWith.map { $0 != indexSetup } ?? false)
+        analysis.indexIsStale || analysis.indexCentreMoved || analysis.indexSpotsChanged || indexSettingsChanged
     }
 
     var indexSelected: PatternIndexing.SpotRow? { analysis.indexSpotRows.first { $0.id == view.selection } }
@@ -112,9 +103,11 @@ extension PadPatternPage {
         if let outcome = analysis.indexOutcome, let line = analysis.indexHeaderLine(locale: locale) {
             let words = PadIndexWords.answer(outcome, line: line, byHand: analysis.orientationHeaderLine(locale: locale), locale: locale)
             // The analysis names what else changed since; Fit Scale, the tolerance and the voltage it does not follow.
-            let changed = indexedWith.map { $0 != indexSetup } ?? false
-            return PadSentence(indexIsOutdated || PadIndexWords.isDoubtful(outcome) ? .check : .result, words.title,
-                               detail: words.detail + (changed ? " \u{00B7} the settings changed since: Index again" : ""))
+            let frames = otherFrames.map(String.init).formatted(.list(type: .and))
+            let since = (indexSettingsChanged ? " \u{00B7} the settings changed since: Index again" : "")
+                + (frames.isEmpty ? "" : " \u{00B7} measured on frame \(frames): Remove Spots to index this one")
+            return PadSentence(indexIsOutdated || !frames.isEmpty || PadIndexWords.isDoubtful(outcome) ? .check : .result, words.title,
+                               detail: words.detail + since)
         }
         if let need = indexNeed {
             if case .crystal = need { return PadSentence(.check, need.title, detail: need.detail) }
@@ -128,12 +121,10 @@ extension PadPatternPage {
         guard let image, !analysis.isIndexing else { return }
         goOn()
         view.selection = nil
-        let setup = indexSetup, frame = item.frame
+        let frame = item.frame
         guard let running = analysis.index(image: image, undoManager: stepsUndoManager) else { return }
         Task {
             await running.value
-            // Dropped where the scale, the centre or the spots changed meanwhile.
-            if analysis.indexOutcome != nil, !analysis.isIndexing, setup == indexSetup { indexedWith = setup }
             noteFrames(on: frame)
             refresh()
         }

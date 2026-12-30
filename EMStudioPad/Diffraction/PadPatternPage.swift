@@ -39,8 +39,6 @@ final class PadPatternPage: Identifiable {
             refresh()
         }
     }
-    /// What Index read for the answer on screen besides the scale, the centre and the spots; nil for an answer that came back with the file.
-    var indexedWith: PadIndexSetup?
     /// The Materials Project's candidates for Find Phases.
     @ObservationIgnored let phaseSearch = MaterialsProjectPhaseSearch()
     /// The standard's ring is being picked: the bottom line's button calibrates.

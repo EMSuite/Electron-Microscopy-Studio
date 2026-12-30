@@ -29,7 +29,11 @@ struct PadPatternRoom: View {
             } results: {
                 if page.step == .index { PadIndexTable(page: page) } else { PadPatternTable(page: page) }
             } settings: {
-                if page.step == .index { PadIndexSettings(room: room, page: page, phases: phases) } else { PadPatternSettings(room: room, page: page) }
+                // A text typed for one pattern never reaches the next.
+                Group {
+                    if page.step == .index { PadIndexSettings(room: room, page: page, phases: phases) } else { PadPatternSettings(room: room, page: page) }
+                }
+                .id(page.id)
             } export: {
                 PadPatternExportMenu(page: page, items: room.items, export: export, figure: figure)
             }
@@ -147,6 +151,8 @@ struct PadPatternRoom: View {
         case .centre, .scale: return PadVerb("Calibrate") { page.step = .calibrate }
         case .voltage:
             return PadVerb("Set Voltage") {
+                PendingEdits.commitAll()
+                guard page.indexNeed == .voltage else { return }
                 withAnimation(reducesMotion ? nil : .smooth) { frame.show(.settings) }
                 settings.scrollTo(PadIndexSettings.voltageID, anchor: .top)
             }
