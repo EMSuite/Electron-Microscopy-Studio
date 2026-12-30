@@ -24,6 +24,7 @@
 		1A0000000000000000000023 /* ShellExport in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000022 /* ShellExport */; };
 		1A0000000000000000000025 /* ShellLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000024 /* ShellLibrary */; };
 		1A0000000000000000000027 /* ShellUndo in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000026 /* ShellUndo */; };
+		1A0000000000000000000029 /* ShellOrientation in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000028 /* ShellOrientation */; };
 		B0000000000000000000000E /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000D /* TEMSession */; };
 		B00000000000000000000112 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000111 /* ShellMetal */; };
 		B00000000000000000000122 /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000121 /* ShellControls */; };
@@ -308,6 +309,7 @@
 				1A0000000000000000000023 /* ShellExport in Frameworks */,
 				1A0000000000000000000025 /* ShellLibrary in Frameworks */,
 				1A0000000000000000000027 /* ShellUndo in Frameworks */,
+				1A0000000000000000000029 /* ShellOrientation in Frameworks */,
 			);
 		};
 		1B0000000000000000000006 /* Frameworks */ = {
@@ -526,6 +528,7 @@
 				1A0000000000000000000022 /* ShellExport */,
 				1A0000000000000000000024 /* ShellLibrary */,
 				1A0000000000000000000026 /* ShellUndo */,
+				1A0000000000000000000028 /* ShellOrientation */,
 			);
 			productName = EMStudioPad;
 			productReference = 1A0000000000000000000002 /* EMStudioPad.app */;
@@ -1672,6 +1675,10 @@
 		1A0000000000000000000026 /* ShellUndo */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ShellUndo;
+		};
+		1A0000000000000000000028 /* ShellOrientation */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellOrientation;
 		};
 		B0000000000000000000000B /* TEMCore */ = {
 			isa = XCSwiftPackageProductDependency;

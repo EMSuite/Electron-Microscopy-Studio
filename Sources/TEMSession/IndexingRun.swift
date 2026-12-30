@@ -44,6 +44,8 @@ package nonisolated struct IndexingRun: Sendable {
     package internal(set) var seconds: Double?
     /// The run was stopped: its indexed rows stay, the rest of the map shows the navigator.
     package internal(set) var wasStopped = false
+    /// How long a run that ended early had worked, for one that goes on from it; nil when that is not known (a run kept from an earlier session).
+    var spent: Double?
     /// Why the run ended by itself before its last row (#1255), a sentence: its rows stay, as after a stop. nil when it did not fail.
     package internal(set) var failure: String?
     /// The patterns no processing stage could take, not indexed, in scan order (#1258) so far; set when the run ends.

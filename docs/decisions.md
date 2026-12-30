@@ -1427,6 +1427,12 @@ beside the beam, and nobody can drag a circle onto a ring they do not see. A pat
 
 **What would reverse it.** A ring of the shared canvas's own.
 
+## The STEM step on iPad is a room of its own (30 December 2026, #1542)
+
+A simulation is no file yet, so `PadSimulations` keeps its own open items and pages, apart from the images'. Every setting is a step of the
+document's own recorders, the Mac's, and every number and picture comes from `STEMDocument`. What iPadOS asks of a long run (no locking, a stop
+in the background, memory given back) hangs on the room and not on its view: a run goes on while another room's file is on screen.
+
 ## 2026-12-30 — The EDS room on iPad keeps the Mac's state and has three steps (#1302)
 
 **What.** `PadEDS` owns a Mac `AppState` of which only the EDS room is used, so elements, fit, kept work, SEM additions and exports are the Mac's own
@@ -1438,3 +1444,14 @@ among them; a file goes to its room by its content, so an `.emd` with an image o
 narrow panel together.
 
 **What would reverse it.** The state of the other rooms, which comes along unused, costing noticeable memory or launch time on iPad.
+
+## 2026-12-30 — The EELS room on iPad: three steps, and one edge's windows in hand at a time (#1302)
+
+**What.** `PadEELS` owns a Mac `AppState` of which only the EELS room is used, as the EDS room does. The steps are Thickness, Edges and Fit; a
+file with a core loss opens at Edges, one without at Thickness. Under Edges the spectrum stands alone and shows the chosen edge large, on a linear
+axis. Only that edge's two windows have grips; the edges over the spectrum choose another. The limits are the Mac's
+(`EELSEdgeWindows.moved`), and one drag is one step of the undo. A tap on a map adds that pixel's spectra, which the Mac shows with Option held.
+
+**Why.** Windows of neighbouring edges overlap, and on a spectrum of 1500 eV their ends stand closer than a finger is wide.
+
+**What would reverse it.** People who compare the windows of two edges while they move one.

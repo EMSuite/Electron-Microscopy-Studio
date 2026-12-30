@@ -292,6 +292,14 @@ package nonisolated enum STEMImage {
         return scan.nx * scan.ny
     }
 
+    /// The size of the image `STEMScan.image` draws of a run of `built` at `fieldOfViewNM`, and Å for one pixel down and across.
+    package static func fieldSize(_ built: SimulationSpecimen.Built, settings: STEMSettings, volts: Double, fieldOfViewNM: Double) throws
+        -> (width: Int, height: Int, rowSampling: Double, columnSampling: Double) {
+        let scan = try scan(built, settings: settings, volts: volts), unit = built.box
+        return (width: scan.ny * HRTEMImage.tiles(unit.y, fieldOfViewNM), height: scan.nx * HRTEMImage.tiles(unit.x, fieldOfViewNM),
+                rowSampling: unit.x / Double(scan.nx), columnSampling: unit.y / Double(scan.ny))
+    }
+
     /// The positions of a scan of `extent` (Å) at `step` (Å) whose two steps agree (#1232). abTEM takes each axis on its own,
     /// ⌈extent / step⌉, which leaves the steps of a small unit apart (SrTiO3 [1 1 0]: 7 × 9 positions, 0.558 and 0.614 Å, 9 %), and the
     /// image is drawn one pixel per position. Each count is at least abTEM's (no step coarser than asked for), and the pair is the one

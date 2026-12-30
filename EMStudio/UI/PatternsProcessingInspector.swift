@@ -16,6 +16,8 @@ import TEMSession
 struct PatternsProcessingSections: View {
     let session: EBSDSession
     let dataset: EBSDDataset
+    /// Raw or Processed; the iPad has it over the pattern.
+    var hasPatternSwitch = true
 
     private var pipeline: PatternPipeline { session.pipeline }
     /// The stages' typed fields: up to six significant digits, never grouped (`Num.significantField`).
@@ -55,7 +57,7 @@ struct PatternsProcessingSections: View {
         return InspectorSection("FFT filter", status: s.word, statusGlyph: s.glyph, startsExpanded: false) {
             InspectorRow("Filter") {
                 Toggle("FFT filter", isOn: Binding(get: { f.isOn }, set: { v in session.editPipeline { $0.fftFilter.isOn = v } }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch).labelsHidden().onRowLine()
                     .help("Multiply each pattern's centred spectrum by a transfer function (kikuchipy fft_filter, frequency domain, shift)")
                     .accessibilityIdentifier("patterns.fft.on")
             }
@@ -112,7 +114,7 @@ struct PatternsProcessingSections: View {
         return InspectorSection("Average neighbours", status: s.word, statusGlyph: s.glyph, startsExpanded: false) {
             InspectorRow("Average") {
                 Toggle("Average neighbour patterns", isOn: Binding(get: { a.isOn }, set: { v in session.editPipeline { $0.averaging.isOn = v } }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch).labelsHidden().onRowLine()
                     .help("Average each pattern with its neighbours in the scan, weighted by the window (kikuchipy average_neighbour_patterns)")
                     .accessibilityIdentifier("patterns.average.on")
             }
@@ -131,7 +133,7 @@ struct PatternsProcessingSections: View {
         return InspectorSection("NLPAR", status: s.word, statusGlyph: s.glyph, startsExpanded: false) {
             InspectorRow("Average") {
                 Toggle("Non-local pattern averaging", isOn: Binding(get: { pipeline.nlpar.isOn }, set: { v in session.editPipeline { $0.nlpar.isOn = v } }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch).labelsHidden().onRowLine()
                     .help("Average each pattern with its similar neighbours, weighted by their noise-normalised distance (pyebsdindex NLPAR)")
                     .accessibilityIdentifier("patterns.nlpar.on")
             }
@@ -155,13 +157,15 @@ struct PatternsProcessingSections: View {
     private var staticSection: some View {
         let s = status(.staticBackground)
         return InspectorSection("Static background", status: s.word, statusGlyph: s.glyph) {
-            SegmentedPicker(label: "Pattern", items: EBSDSession.PatternDisplay.allCases.map { d in
-                (d, .title(d.title, help: d == .raw ? "The pattern as the file stores it" : "The pattern through the stages below, as they are set now"))
-            }, selection: Binding(get: { session.patternDisplay }, set: { session.setPatternDisplay($0) }))
-                .accessibilityIdentifier("patterns.display")
+            if hasPatternSwitch {
+                SegmentedPicker(label: "Pattern", items: EBSDSession.PatternDisplay.allCases.map { d in
+                    (d, .title(d.title, help: d == .raw ? "The pattern as the file stores it" : "The pattern through the stages below, as they are set now"))
+                }, selection: Binding(get: { session.patternDisplay }, set: { session.setPatternDisplay($0) }))
+                    .accessibilityIdentifier("patterns.display")
+            }
             InspectorRow("Remove") {
                 Toggle("Remove the static background", isOn: Binding(get: { pipeline.staticStage.isOn }, set: { v in session.editPipeline { $0.staticStage.isOn = v } }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch).labelsHidden().onRowLine()
                     .help("The detector's shading, the same in every pattern (kikuchipy remove_static_background)")
                     .accessibilityIdentifier("patterns.static.on")
             }
@@ -183,7 +187,7 @@ struct PatternsProcessingSections: View {
                 .accessibilityIdentifier("patterns.static.operation")
             InspectorRow("Scale") {
                 Toggle("Scale the background", isOn: Binding(get: { pipeline.staticStage.scaleBackground }, set: { v in session.editPipeline { $0.staticStage.scaleBackground = v } }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch).labelsHidden().onRowLine()
                     .disabled(!pipeline.staticStage.isOn)
                     .help("Stretch the background to each pattern's own range first (kikuchipy scale_bg)")
                     .accessibilityIdentifier("patterns.static.scale")
@@ -203,7 +207,7 @@ struct PatternsProcessingSections: View {
         return InspectorSection("Dynamic background", status: s.word, statusGlyph: s.glyph, startsExpanded: false) {
             InspectorRow("Remove") {
                 Toggle("Remove the dynamic background", isOn: Binding(get: { pipeline.dynamicStage.isOn }, set: { v in session.editPipeline { $0.dynamicStage.isOn = v } }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch).labelsHidden().onRowLine()
                     .help("Each pattern's own low-frequency intensity, a Gaussian blur of it (kikuchipy remove_dynamic_background)")
                     .accessibilityIdentifier("patterns.dynamic.on")
             }
@@ -246,7 +250,7 @@ struct PatternsProcessingSections: View {
             if mode == .rescale {
                 InspectorRow("Percentiles") {
                     Toggle("Clip to percentiles", isOn: Binding(get: { pipeline.intensity.usesPercentiles }, set: { v in session.editPipeline { $0.intensity.usesPercentiles = v } }))
-                        .toggleStyle(.switch).labelsHidden()
+                        .toggleStyle(.switch).labelsHidden().onRowLine()
                         .help("Stretch between two percentiles of each pattern instead of its minimum and maximum, clipping beyond them")
                         .accessibilityIdentifier("patterns.intensity.percentiles")
                 }
@@ -273,14 +277,14 @@ struct PatternsProcessingSections: View {
                 InspectorRow("÷ √n") {
                     Toggle("Divide by the square root of the pixel count", isOn: Binding(get: { pipeline.intensity.divideBySquareRoot },
                                                                                          set: { v in session.editPipeline { $0.intensity.divideBySquareRoot = v } }))
-                        .toggleStyle(.switch).labelsHidden()
+                        .toggleStyle(.switch).labelsHidden().onRowLine()
                         .help("Also divide by the square root of the pattern's pixel count (kikuchipy divide_by_square_root)")
                         .accessibilityIdentifier("patterns.intensity.sqrt")
                 }
             }
             InspectorRow("Equalise") {
                 Toggle("Equalise", isOn: Binding(get: { pipeline.intensity.equalize }, set: { v in session.editPipeline { $0.intensity.equalize = v } }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch).labelsHidden().onRowLine()
                     .help("Contrast-limited adaptive histogram equalisation of each pattern (kikuchipy adaptive_histogram_equalization)")
                     .accessibilityIdentifier("patterns.intensity.equalize")
             }
@@ -318,5 +322,16 @@ struct PatternsProcessingSections: View {
                 InspectorNote("Processed patterns are \(dataset.patternRows / pipeline.binning) × \(dataset.patternColumns / pipeline.binning) px; the detector's binning becomes \(dataset.detector.binning * pipeline.binning).")
             }
         }
+    }
+}
+
+extension View {
+    /// A switch without words in an `InspectorRow`: on iPad its foot would stand on the line of the row's words, so its middle does.
+    func onRowLine() -> some View {
+        #if os(iOS)
+        alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+        #else
+        self
+        #endif
     }
 }

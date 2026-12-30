@@ -36,7 +36,7 @@ nonisolated final class SEMOverlayStyleTests: XCTestCase {
     func testTheBandOverlayDrawsTheTracksFirstThroughTheStyle() throws {
         let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
         let text = try String(contentsOf: root.appendingPathComponent("EMStudio/UI/IndexingRoom.swift"), encoding: .utf8)
-        let begin = try XCTUnwrap(text.range(of: "private struct DetectedBandsOverlay: View {"))
+        let begin = try XCTUnwrap(text.range(of: "struct DetectedBandsOverlay: View {"))
         let end = try XCTUnwrap(text.range(of: "\n}\n", range: begin.upperBound..<text.endIndex))
         let overlay = String(text[begin.lowerBound..<end.upperBound])
         for stale in ["0.45", "0.55", "1.25", "[5, 4]", ".shadow("] {

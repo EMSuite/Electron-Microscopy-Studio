@@ -665,6 +665,13 @@ extension EELSRoomFormat {
         return parts.joined(separator: " · ")
     }
 
+    /// "t/λ 0.5012": one map's name and value at a pixel, as `tileReadout` writes it; nil outside the map or where it has no value.
+    package static func tileValue(_ tile: EELSMapTile, x: Int, y: Int, locale: Locale = UnitDisplay.reader) -> String? {
+        guard x >= 0, y >= 0, x < tile.width, y < tile.height else { return nil }
+        let v = tile.values[y * tile.width + x]
+        return v.isFinite ? "\(tile.title) \(scientific(v, 4, locale: locale))" + (tile.unit.isEmpty ? "" : " \(tile.unit)") : nil
+    }
+
     /// The status line over one map, as the EDS room's (the pixel and the hovered map's value, not every map at once): "row 4 · col 3 · C K 12.5 nm⁻²".
     /// `tiles` is the hovered map, or the colour mix's members. `refusal` (why the pixel has no t/λ) is named over a thickness map, `unanswered` (why the
     /// deconvolution left the pixel unanswered) over a fitted map. Values to four significant digits, scientific outside 0.01–100 000.
@@ -676,10 +683,7 @@ extension EELSRoomFormat {
             parts.append("deconvolution: no answer, \(unanswered)")
         }
         for tile in tiles {
-            guard x >= 0, y >= 0, x < tile.width, y < tile.height else { continue }
-            let v = tile.values[y * tile.width + x]
-            guard v.isFinite else { continue }
-            parts.append("\(tile.title) \(scientific(v, 4, locale: locale))" + (tile.unit.isEmpty ? "" : " \(tile.unit)"))
+            if let value = tileValue(tile, x: x, y: y, locale: locale) { parts.append(value) }
         }
         return parts.joined(separator: " · ")
     }

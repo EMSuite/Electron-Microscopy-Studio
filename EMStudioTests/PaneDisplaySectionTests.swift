@@ -25,7 +25,7 @@ nonisolated final class PaneDisplaySectionTests: XCTestCase {
     func testIndexingHasOneDisplaySecondAfterCalibration() throws {
         let text = squeezed(try source("EMStudio/UI/IndexingRoomInspector.swift"))
         XCTAssertFalse(text.contains("\"Pattern Display\"") || text.contains("\"Map Display\""))
-        XCTAssertTrue(text.contains("IndexingCalibrationSection(session: session, dataset: dataset) PaneDisplaySection(map: session.showsScalarMap ? session.mapPresentation : nil, pattern: session.patternPresentation, room: \"indexing\", mapColormapID: \"indexing.map.colormap\", patternColormapID: \"indexing.pattern.colormap\") { IndexingDisplayRows(session: session) } IndexingPhasesSection(session: session)"))
+        XCTAssertTrue(text.contains("IndexingCalibrationSection(session: session, dataset: dataset) { appState.selectWorkspace(.patterns) } PaneDisplaySection(map: session.showsScalarMap ? session.mapPresentation : nil, pattern: session.patternPresentation, room: \"indexing\", mapColormapID: \"indexing.map.colormap\", patternColormapID: \"indexing.pattern.colormap\") { IndexingDisplayRows(session: session) } IndexingPhasesSection(session: session)"))
     }
 
     func testTheSwitchIsFullWidthAndOnlyWhenThereAreTwoPictures() throws {
