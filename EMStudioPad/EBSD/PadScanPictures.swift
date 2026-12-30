@@ -31,8 +31,11 @@ struct PadScanPatternPicture: View {
                 if let pixels = shown.canvas {
                     PadCanvasPixels(pixels: pixels, colormap: shown.colormap, window: shown.displayFractions, gamma: Float(shown.gamma), geometry: geometry)
                 }
-                overlays(MarkGeometry(transform: geometry.displayTransform, imageWidth: Int(canvas.image.width), imageHeight: Int(canvas.image.height)), size: geometry.pane)
+                let marks = MarkGeometry(transform: geometry.displayTransform, imageWidth: Int(canvas.image.width), imageHeight: Int(canvas.image.height))
+                overlays(marks, size: geometry.pane)
                     .frame(width: geometry.pane.width, height: geometry.pane.height)
+                    // A simulated band goes on past the detector.
+                    .mask { Path(Self.picture(marks)).fill() }
                     .allowsHitTesting(false)
             }
         }
@@ -44,6 +47,12 @@ struct PadScanPatternPicture: View {
             Text("Row \(point.row), column \(point.column)").pictureLabelPlate().accessibilityIdentifier("pad.patterns.point")
         }
         .accessibilityIdentifier("pad.patterns.pattern")
+    }
+
+    private static func picture(_ geometry: MarkGeometry) -> CGRect {
+        let start = geometry.panePoint(of: ImagePoint(x: -0.5, y: -0.5))
+        let end = geometry.panePoint(of: ImagePoint(x: Double(geometry.imageWidth) - 0.5, y: Double(geometry.imageHeight) - 0.5))
+        return CGRect(x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y)
     }
 
     @ViewBuilder private func overlays(_ geometry: MarkGeometry, size: CGSize) -> some View {
@@ -99,12 +108,28 @@ struct PadScanMapPicture: View {
         .padPictureCorner(context, .topLeading) { Text(verbatim: name).pictureLabelPlate() }
         .padPictureCorner(context, .topTrailing) {
             if hasKey, room.step == .index, room.indexing.result != nil {
-                IndexingLegend(session: room.indexing).fixedSize().padding(8).background(.regularMaterial, in: .rect(cornerRadius: 10))
+                key.padding(8).background(.regularMaterial, in: .rect(cornerRadius: 10))
             }
         }
         .onChange(of: canvas.touch.live) { room.followScan($1) }
         .onChange(of: canvas.tool) { room.followScanCanvas() }
         .accessibilityIdentifier("pad.patterns.map")
+    }
+
+    /// The colour key alone where the map has one: the points not indexed are counted in the bottom line.
+    @ViewBuilder private var key: some View {
+        let session = room.indexing
+        if session.layer.direction != nil {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(session.keyImages.keys.sorted(), id: \.self) { group in
+                    if let image = session.keyImages[group] { IPFKeyCell(image: image, labels: session.keyLabels[group] ?? [], pointGroup: group, width: 72) }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Colour key, \(session.layer.title)")
+        } else {
+            IndexingLegend(session: session).fixedSize()
+        }
     }
 
     private var name: String {
@@ -116,7 +141,7 @@ struct PadScanMapPicture: View {
 
     @ViewBuilder private func pixels(_ geometry: CanvasGeometry) -> some View {
         let session = room.indexing
-        if room.step == .index, !session.showsScalarMap, let dataset = room.patterns.dataset, let rgba = session.mapRGBA, rgba.count == dataset.patternCount * 4 {
+        if room.step == .index, session.result != nil, !session.showsScalarMap, let dataset = room.patterns.dataset, let rgba = session.mapRGBA, rgba.count == dataset.patternCount * 4 {
             MetalImageView(pixels: [], width: dataset.scanColumns, height: dataset.scanRows, contentVersion: session.mapVersion, rgba: rgba)
                 .displayTransform(geometry.displayTransform)
                 .frame(width: geometry.pane.width, height: geometry.pane.height)

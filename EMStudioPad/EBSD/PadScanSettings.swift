@@ -16,7 +16,8 @@ struct PadScanSettings: View {
         if let document = room.patterns.document {
             if room.step == .patterns {
                 PadScanMapRows(session: room.patterns)
-                PatternsProcessingSections(session: room.patterns, dataset: document.dataset)
+                PatternsProcessingSections(session: room.patterns, dataset: document.dataset, hasPatternSwitch: false)
+                PadContrastSection(presentation: room.patterns.mapPresentation, title: "Map Contrast")
                 PadContrastSection(presentation: room.patterns.patternPresentation, title: "Pattern Contrast")
                 PatternsSimulationSection(session: room.patterns)
                 InspectorSection("Dataset", startsExpanded: false) {
@@ -65,7 +66,6 @@ private struct PadScanMapRows: View {
                 InspectorNote(EBSDSession.qualityNote(ofProcessed: session.qualityOfProcessed))
             }
         }
-        PadContrastSection(presentation: session.mapPresentation, title: "Map Contrast")
     }
 }
 

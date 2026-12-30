@@ -5,6 +5,7 @@
 //
 
 import ShellCanvas
+import ShellControls
 import ShellPad
 import SwiftUI
 import TEMCore
@@ -64,15 +65,17 @@ extension PadMaps {
             guard waitingStage != nil else { return nil }
             let refusal = patterns.processingRefusal ?? patterns.processAdmission
             return PadVerb("Process", disabledReason: refusal?.sentence ?? (patterns.canProcess ? nil : "The patterns are still being read.")) { [self] in
-                problem = nil
-                patterns.process()
+                PendingEdits.run {
+                    self.problem = nil
+                    self.patterns.process()
+                }
             }
         }
         guard step == .index else { return nil }
         if indexing.isIndexing { return PadVerb("Stop", isQuiet: true) { [self] in indexing.stop() } }
-        if indexing.canContinue { return PadVerb("Continue", isQuiet: true) { [self] in run() } }
+        if indexing.canContinue { return PadVerb("Continue", isQuiet: true) { [self] in PendingEdits.run { self.run() } } }
         if let shown = indexing.shownRun, shown.method == indexing.method, !indexing.isStale, !shown.endedEarly { return PadVerb("Open in Maps") { [self] in step = .maps } }
-        return PadVerb("Index All Points", disabledReason: indexing.refusal ?? (indexing.canIndex ? nil : "The patterns are still being processed.")) { [self] in run() }
+        return PadVerb("Index All Points", disabledReason: indexing.refusal ?? (indexing.canIndex ? nil : "The patterns are still being processed.")) { [self] in PendingEdits.run { self.run() } }
     }
 
     func followScanCanvas() {
@@ -101,7 +104,7 @@ struct PadRunTable: View {
                         }
                     }
                     .scrollDisabled(false)
-                    .onChange(of: room.patterns.pinned) { _, point in
+                    .onChange(of: room.patterns.pinned, initial: true) { _, point in
                         let index = point.index(columns: columns)
                         if index < rows * columns { list.scrollTo(index) }
                     }

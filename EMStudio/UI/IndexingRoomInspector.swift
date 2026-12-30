@@ -114,13 +114,13 @@ private struct IndexingDisplayRows: View {
             }
             InspectorRow("Detected bands") {
                 Toggle("Show the detected bands", isOn: Binding(get: { session.showsDetectedBands }, set: { session.showsDetectedBands = $0 }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch).labelsHidden().onRowLine()
                     .help("The bands the Hough transform found on the pattern: matched solid light blue with their family, unmatched dashed orange")
                     .accessibilityIdentifier("indexing.showBands")
             }
             InspectorRow("Compare") {
                 Toggle("Compare two results", isOn: Binding(get: { session.showsCompare }, set: { session.setShowsCompare($0) }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch).labelsHidden().onRowLine()
                     .help("Two results side by side on one zoom, and the histogram of the disorientation between them, in place of the Results and Bands tables")
                     .accessibilityIdentifier("indexing.showCompare")
             }
@@ -265,7 +265,7 @@ private struct IndexingPhaseRow: View {
             }
             Spacer(minLength: 4)
             Toggle("Index against \(phase.name)", isOn: $isOn)
-                .toggleStyle(.switch).labelsHidden()
+                .toggleStyle(.switch).labelsHidden().onRowLine()
                 .help(phase.refusal ?? "Index against \(phase.name)")
         }
         .controlSize(density.controlSize)
@@ -530,7 +530,7 @@ struct IndexingRefineSection: View {
         InspectorSection("Refine", status: status, startsExpanded: false) {
             InspectorRow("After indexing") {
                 Toggle("Refine after indexing", isOn: Binding(get: { session.refinesAfterIndexing }, set: { session.setRefinesAfterIndexing($0) }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(.switch).labelsHidden().onRowLine()
                     .help("Index refines every indexed pattern against the master pattern after the dictionary run; on shows the refinement, off the run as indexed")
                     .accessibilityIdentifier("indexing.refine.isOn")
             }

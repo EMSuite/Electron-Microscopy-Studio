@@ -19,7 +19,7 @@ struct PadMapsSettings: View {
 
     var body: some View {
         if room.isOnPatterns {
-            PadScanSettings(room: room)
+            PadScanSettings(room: room).keyboardType(.decimalPad)
         } else if let document = room.session.document {
             if room.step == .texture { PadTextureRows(room: room, document: document) }
             PadColourRows(session: room.session, room: room)
