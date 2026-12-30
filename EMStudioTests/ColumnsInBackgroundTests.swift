@@ -9,6 +9,7 @@ import FormatoCore
 import Foundation
 import ImagoColumns
 import ImagoCore
+import ShellExport
 import TEMBase
 import TEMCore
 import TEMSession
