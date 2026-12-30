@@ -55,7 +55,7 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         let verb = try XCTUnwrap(RoomPrimaryAction.current(state))
         XCTAssertEqual(verb.title, "Align and Sum")
         XCTAssertTrue(verb.isEnabled, verb.help)
-        XCTAssertEqual(ImageTable.shown(for: item), [.profile, .objects, .drift])
+        XCTAssertEqual(ImageTable.shown(for: item), [.profile, .objects, .columns, .drift])
         XCTAssertNil(item.shownDrift)
 
         await state.alignAndSum(item)
