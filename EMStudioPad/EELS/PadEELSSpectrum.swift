@@ -170,7 +170,7 @@ private struct PadEELSSpectrumPlot: View {
                 room.energyCursor = frame.area.contains(tap.location) ? frame.energy(at: tap.location.x).map { EELSOneAxis.snappedOnset($0, among: plot.edges.map(\.onsetEV)) ?? $0 } : nil
             }))
             .onChange(of: isDragging) { _, dragging in if !dragging { letGo() } }
-            .onChange(of: isPinching) { _, pinching in 
+            .onChange(of: isPinching) { _, pinching in
                 guard !pinching else { return }
                 pinchStart = nil
                 // Without a drag of its own nothing else would let the spectrum go.
