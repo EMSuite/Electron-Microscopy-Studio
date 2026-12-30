@@ -24,7 +24,7 @@ struct PadPatternPicture: View {
 
     var body: some View {
         let canvas = page.canvas
-        PictureCanvas(canvas, fit: context.fit, clear: context.clear, label: page.spoken, value: page.value) { geometry in
+        PictureCanvas(canvas, fit: context.fit, clear: context.clear, covered: context.covered, label: page.spoken, value: page.value) { geometry in
             let presentation = page.view.presentation
             if let pixels = presentation.canvas {
                 PadCanvasPixels(pixels: pixels, colormap: presentation.colormap, window: presentation.displayFractions, gamma: Float(presentation.gamma), geometry: geometry)
@@ -34,6 +34,7 @@ struct PadPatternPicture: View {
             if !page.isRing(mark) { PadSpotButtons(page: page, mark: mark) }
         }
         .padPictureCorner(context) { PadPatternScaleBar(page: page, width: context.fit.width) }
+        .modifier(PadCanvasHandles(canvas: canvas, context: context))
         .task(id: Source(generation: page.item.session.generation, log: page.view.useLog)) { await page.show() }
         .onChange(of: canvas.selection) { page.touched($1) }
         .onChange(of: page.analysis.centre, initial: true) { page.refresh() }
