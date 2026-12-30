@@ -151,8 +151,8 @@ nonisolated final class FFTPreprocessTests: XCTestCase {
         XCTAssertEqual(Set(found.prefix(2).map { "\($0.row),\($0.column)" }), ["\(c),\(c + 16)", "\(c + 16),\(c)"], "\(found)")
         XCTAssertEqual(found.last?.row, hump.row)
         XCTAssertEqual(found.last?.column, hump.column)
-        XCTAssertEqual(found[0].contrast, 0.7, accuracy: 1e-5, "0.9 above a floor of 0.2")
-        XCTAssertLessThan(found[2].contrast, found[1].contrast)
+        XCTAssertEqual(try XCTUnwrap(found[0].contrast), 0.7, accuracy: 1e-5, "0.9 above a floor of 0.2")
+        XCTAssertLessThan(try XCTUnwrap(found[2].contrast), try XCTUnwrap(found[1].contrast))
         XCTAssertEqual(found[2].contrast, FFTSpotFinder.contrast(values, width: n, height: n, row: hump.row, column: hump.column))
         settings.count = 2
         let two = try FFTSpotFinder.find(values: values, width: n, height: n, settings: settings)
@@ -179,7 +179,7 @@ nonisolated final class FFTPreprocessTests: XCTestCase {
         XCTAssertEqual(found.first?.column, reflection.column, "\(found)")
         XCTAssertEqual(found.first?.contrast ?? 0, 0.7, accuracy: 1e-5)
         XCTAssertFalse(found.contains { $0.row == low.row && $0.column == low.column }, "0.6 is below 0.75 of the off-centre range 0.2 to 0.95")
-        XCTAssertTrue(found.dropFirst().allSatisfy { $0.contrast < 0.2 }, "the streak stands out of its own line: \(found)")
+        XCTAssertTrue(found.dropFirst().allSatisfy { ($0.contrast ?? 1) < 0.2 }, "the streak stands out of its own line: \(found)")
     }
 
     /// Through the room's owner: Find Spots puts the reflections on the transform, the existing estimator measures their d (1.6 nm, the planted
@@ -196,8 +196,8 @@ nonisolated final class FFTPreprocessTests: XCTestCase {
         }
         XCTAssertEqual(analysis.spots.count, 2)
         for spot in analysis.spots {
-            XCTAssertGreaterThan(try XCTUnwrap(spot.contrast, "a found spot carries its contrast"), 0)
-            XCTAssertNotNil(FFTRoomFormat.contrastText(spot))
+            XCTAssertLessThan(try XCTUnwrap(spot.falseAlarms, "a found spot says how likely noise is"), 0.01)
+            XCTAssertNotNil(FFTRoomFormat.evidenceText(spot))
             let m = try XCTUnwrap(spot.measured, "spot \(spot.number): \(spot.outcome)")
             XCTAssertEqual(m.d, 1.6, accuracy: 0.05, "the planted period of 16 px at 0.1 nm/px")
         }

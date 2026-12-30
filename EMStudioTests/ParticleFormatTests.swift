@@ -35,7 +35,7 @@ nonisolated final class ParticleFormatTests: XCTestCase {
     /// The CSV a script reads keeps a point: its digits are printf's, and it takes no locale.
     func testTheCSVKeepsAPoint() throws {
         let report = try ParticleCompute.analyse(pixels: ParticleTests.planted(), width: ParticleTests.width, height: ParticleTests.height,
-                                                 settings: ParticleSettings())
+                                                 settings: .byLevel)
         let csv = ParticleFormat.csv(report, scale: ParticleScale(perPixel: 0.5, unit: "nm"), fileName: "p.dm4")
         XCTAssertTrue(csv.contains("fraction 0.5 of the raw range"), csv)
         XCTAssertTrue(csv.contains("pixel size 0.5 nm/px"), csv)

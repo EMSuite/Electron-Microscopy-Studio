@@ -50,7 +50,11 @@ private struct PadFFTSpotSection: View {
                 if let angle = FFTSpotAngles.angles(page.spots)[spot.id] {
                     InspectorValueRow("Angle", FFTRoomFormat.angleText(angle), help: "To the first spot in the list that was measured.")
                 }
-                if let contrast = FFTRoomFormat.contrastText(spot) { InspectorValueRow("Contrast", contrast, help: FFTRoomFormat.contrastHelp) }
+                if let chance = FFTRoomFormat.chanceText(spot) {
+                    InspectorValueRow("Chance it is noise", chance, help: FFTRoomFormat.chanceHelp)
+                } else if let contrast = FFTRoomFormat.contrastText(spot) {
+                    InspectorValueRow("Contrast", contrast, help: FFTRoomFormat.contrastHelp)
+                }
                 if measured.neighbour { InspectorWarning(FFTRoomFormat.neighbourNote) }
                 let key = spot.spectrumKey
                 InspectorNote(FFTRoomFormat.measuredOn(key.crop, imageWidth: image.width, imageHeight: image.height, preprocess: key.preprocess))
@@ -148,8 +152,13 @@ private struct PadFFTFinderSection: View {
         let analysis = page.analysis
         InspectorSection("Find Spots") {
             if analysis.spotsWereFoundOnOpen, !page.spots.isEmpty { InspectorNote(FFTRoomFormat.foundOnOpen) }
-            AdjustmentSlider("Threshold", help: "How far above the darkest value a spot must rise, as a part of the range.",
-                             value: Binding(get: { analysis.spotFinder.thresholdFraction }, set: { new in change { $0.setSpotFinder(thresholdFraction: new) } }), in: 0.05...0.99)
+            SegmentedPicker(label: "Find", items: FFTSpotFinder.Method.allCases.map { ($0, .title($0.title)) },
+                            selection: Binding(get: { analysis.spotFinder.method }, set: { new in change { $0.setSpotFinder(method: new) } }))
+                .accessibilityIdentifier("pad.fft.finderMethod")
+            if analysis.spotFinder.method == .strongest {
+                AdjustmentSlider("Threshold", help: "How far above the darkest value a spot must rise, as a part of the range.",
+                                 value: Binding(get: { analysis.spotFinder.thresholdFraction }, set: { new in change { $0.setSpotFinder(thresholdFraction: new) } }), in: 0.05...0.99)
+            }
             AdjustmentSlider("Minimum distance", help: "Between two spots.",
                              value: Binding(get: { Double(analysis.spotFinder.minDistance) }, set: { new in change { $0.setSpotFinder(minDistance: Int(new.rounded())) } }),
                              in: 2...64, step: 1, format: .number.precision(.fractionLength(0)), unit: "px")

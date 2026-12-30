@@ -48,14 +48,14 @@ nonisolated final class ParticleTests: XCTestCase {
     /// edge block is listed and not counted, and the summary adds up. Red under: the grid transposed (angles negate); the edge object
     /// counted; the small object dropped from the list.
     func testPlantedEllipsesAreRecoveredWithinTheMomentsTolerance() throws {
-        let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: ParticleSettings())
+        let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: .byLevel)
         XCTAssertEqual(report.objects.count, 4, "the 1-px object is below the minimum area and removed")
         XCTAssertEqual(report.summary.total, 5)
         XCTAssertEqual(report.summary.counted, 3)
         XCTAssertEqual(report.summary.edge, 1)
         XCTAssertEqual(report.summary.small, 1)
         XCTAssertEqual(report.summary.counted + report.summary.edge + report.summary.small, report.summary.total)
-        XCTAssertEqual(report.thresholdValue, 55, accuracy: 1e-4, "half of the range 10 to 100")
+        XCTAssertEqual(try XCTUnwrap(report.thresholdValue), 55, accuracy: 1e-4, "half of the range 10 to 100")
 
         XCTAssertFalse(report.objects.contains { $0.moments.area == 1 })
         XCTAssertFalse(report.labels.labels[5 * Self.width + 5] > 0, "removed from the labels too")
@@ -81,7 +81,7 @@ nonisolated final class ParticleTests: XCTestCase {
     /// The summary's median length and mean width are those of the counted objects' kit values, in pixels and in a calibrated unit.
     /// Red under: edge or small objects in the statistics.
     func testTheSummaryIsOverTheCountedObjectsOnly() throws {
-        let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: ParticleSettings())
+        let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: .byLevel)
         let counted = report.objects.filter(\.isCounted).map(\.moments)
         XCTAssertEqual(counted.count, 3)
         XCTAssertEqual(try XCTUnwrap(report.summary.medianLengthPx), counted.map(\.lengthPx).sorted()[1], accuracy: 1e-12, "the middle of three")
@@ -107,16 +107,16 @@ nonisolated final class ParticleTests: XCTestCase {
     /// polarity ignored; the fraction applied to the wrong range.
     func testPolarityThresholdAndMinimumAreaChangeTheObjects() throws {
         let px = Self.planted()
-        var dark = ParticleSettings(); dark.polarity = .dark; dark.splitsTouching = false
+        var dark = ParticleSettings.byLevel; dark.polarity = .dark; dark.splitsTouching = false
         let inverse = try ParticleCompute.analyse(pixels: px, width: Self.width, height: Self.height, settings: dark)
         XCTAssertEqual(inverse.objects.count, 1, "the background is one connected object")
         XCTAssertTrue(inverse.objects[0].touchesEdge)
-        var high = ParticleSettings(); high.thresholdFraction = 0.99
+        var high = ParticleSettings.byLevel; high.thresholdFraction = 0.99
         XCTAssertEqual(try ParticleCompute.analyse(pixels: px, width: Self.width, height: Self.height, settings: high).summary.total, 5, "100 is above 0.99 of the range")
         high.thresholdFraction = 1
         let none = try ParticleCompute.analyse(pixels: px, width: Self.width, height: Self.height, settings: high)
         XCTAssertTrue(none.objects.isEmpty, "nothing exceeds the maximum")
-        var strict = ParticleSettings(); strict.minimumArea = 30
+        var strict = ParticleSettings.byLevel; strict.minimumArea = 30
         let removed = try ParticleCompute.analyse(pixels: px, width: Self.width, height: Self.height, settings: strict).summary
         XCTAssertEqual(removed.small, 2, "the 1-px object and the 24-px edge block are below 30 px and removed")
         XCTAssertEqual(removed.edge, 0)
@@ -127,14 +127,14 @@ nonisolated final class ParticleTests: XCTestCase {
     /// Smoothing is ImagoKit's Gaussian: a one-pixel speck below the threshold after smoothing disappears; the ellipses stay.
     /// Red under: sigma ignored.
     func testSmoothingRemovesASpeck() throws {
-        var s = ParticleSettings(); s.sigma = 1.5
+        var s = ParticleSettings.byLevel; s.sigma = 1.5
         let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: s)
         XCTAssertFalse(report.objects.contains { $0.moments.area == 1 })
         XCTAssertEqual(report.objects.filter(\.isCounted).count, 3)
     }
 
     func testAnImageWithNoFiniteValueIsRefusedInWords() {
-        XCTAssertThrowsError(try ParticleCompute.analyse(pixels: [.nan, .nan], width: 2, height: 1, settings: ParticleSettings())) {
+        XCTAssertThrowsError(try ParticleCompute.analyse(pixels: [.nan, .nan], width: 2, height: 1, settings: .byLevel)) {
             XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "The image holds no finite value to threshold.")
         }
     }
@@ -154,7 +154,7 @@ nonisolated final class ParticleTests: XCTestCase {
 
     /// The CSV has the provenance lines and a row per object with the kit's numbers, and no unvalidated caption.
     func testTheCSVCarriesProvenanceAndEveryObject() throws {
-        let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: ParticleSettings())
+        let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: .byLevel)
         let csv = ParticleFormat.csv(report, scale: ParticleScale(perPixel: 0.5, unit: "nm"), fileName: "p.dm4")
         let lines = csv.split(separator: "\n").map(String.init)
         XCTAssertEqual(lines[0], "# Electron Microscopy Studio particles, file: p.dm4")
@@ -168,7 +168,7 @@ nonisolated final class ParticleTests: XCTestCase {
     /// The CSV keeps its `small` column in fourth place, so a script that reads the columns by position still works: every listed object is 0 there
     /// (objects below the minimum area are removed before labelling; the summary line counts them). Red under: the column dropped.
     func testTheCSVKeepsTheSmallColumn() throws {
-        let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: ParticleSettings())
+        let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: .byLevel)
         let lines = ParticleFormat.csv(report, scale: ParticleScale(perPixel: 0.5, unit: "nm"), fileName: "p.dm4").split(separator: "\n").map(String.init)
         let header = try XCTUnwrap(lines.first { $0.hasPrefix("label,") }).split(separator: ",").map(String.init)
         XCTAssertEqual(Array(header.prefix(5)), ["label", "counted", "touches_edge", "small", "area_px"])
@@ -187,7 +187,7 @@ nonisolated final class ParticleTests: XCTestCase {
     func testTheCSVNumbersArePointDecimal() throws {
         XCTAssertEqual(ParticleFormat.csvNumber(0.873), "0.873")
         XCTAssertEqual(ParticleFormat.csvNumber(10 + 90.0 / 512), "10.2")
-        var s = ParticleSettings(); s.method = .otsu; s.sigma = 1.5
+        var s = ParticleSettings.byLevel; s.method = .otsu; s.sigma = 1.5
         let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: s)
         let csv = ParticleFormat.csv(report, scale: ParticleScale(perPixel: 0.25, unit: "nm"), fileName: "p.dm4")
         XCTAssertTrue(csv.contains("smoothing sigma 1.5 px"), csv)
@@ -204,9 +204,9 @@ nonisolated final class ParticleTests: XCTestCase {
     /// Otsu's level is ImagoKit's on the pixels the mask is cut from: on the two-level planted image the first bin past the background
     /// (10 + half a bin of 90/256) separates the ellipses exactly; the CSV says which threshold. Red under: the method ignored (55).
     func testOtsuChoosesTheLevelFromThePixels() throws {
-        var s = ParticleSettings(); s.method = .otsu
+        var s = ParticleSettings.byLevel; s.method = .otsu
         let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: s)
-        XCTAssertEqual(report.thresholdValue, 10 + 90.0 / 512, accuracy: 1e-4)
+        XCTAssertEqual(try XCTUnwrap(report.thresholdValue), 10 + 90.0 / 512, accuracy: 1e-4)
         XCTAssertEqual(report.thresholdValue, Float(try Thresholding.otsu(.float32(Self.planted()))), "the kit's number")
         XCTAssertEqual(report.summary.counted, 3)
         let csv = ParticleFormat.csv(report, scale: ParticleScale(perPixel: 1, unit: "px"), fileName: "p.dm4")
@@ -223,7 +223,7 @@ nonisolated final class ParticleTests: XCTestCase {
     /// Red under: the pixel size not passed (nil); the edge block counted; the density over the found labels before the small removal.
     func testTheArealDensityIsTheKitsOverTheCountedObjects() throws {
         let report = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height,
-                                                 settings: ParticleSettings(), pixelSize: 0.5)
+                                                 settings: .byLevel, pixelSize: 0.5)
         let kit = try ObjectStatistics.arealDensity(labels: report.labels, pixelSize: 0.5)
         let density = try XCTUnwrap(report.summary.arealDensity)
         XCTAssertEqual(density, try XCTUnwrap(kit.arealDensity))
@@ -236,7 +236,7 @@ nonisolated final class ParticleTests: XCTestCase {
                        "areal density \(ParticleFormat.number(density)) /nm² (edge-corrected)")
         let csv = ParticleFormat.csv(report, scale: ParticleScale(perPixel: 0.5, unit: "nm"), fileName: "p.dm4")
         XCTAssertTrue(csv.contains("# areal density: \(String(format: "%.6g", density)) per nm^2"), csv)
-        let uncalibrated = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: ParticleSettings())
+        let uncalibrated = try ParticleCompute.analyse(pixels: Self.planted(), width: Self.width, height: Self.height, settings: .byLevel)
         XCTAssertNil(uncalibrated.summary.arealDensity)
         XCTAssertEqual(ParticleFormat.density(uncalibrated.summary, scale: ParticleScale(perPixel: 1, unit: "px")),
                        "No areal density: the image is not calibrated.")
@@ -248,6 +248,7 @@ nonisolated final class ParticleTests: XCTestCase {
         let axis = AxisCalibration(scale: 0.5, unit: "nm")
         let image = CalibratedImage(width: Self.width, height: Self.height, pixels: Self.planted(), x: axis, y: axis, fileName: "p.dm4", source: "", voltage: nil)
         let analysis = ParticleAnalysis()
+        analysis.setSettings { $0 = .byLevel }
         await analysis.analyse(image: image).value
         XCTAssertNotNil(try XCTUnwrap(analysis.report).summary.arealDensity)
     }
@@ -259,6 +260,7 @@ nonisolated final class ParticleTests: XCTestCase {
     @MainActor func testTheOwnerLandsAReportAndKnowsWhenItIsStale() async throws {
         let image = CalibratedImage(width: Self.width, height: Self.height, pixels: Self.planted(), x: nil, y: nil, fileName: "p.dm4", source: "", voltage: nil)
         let analysis = ParticleAnalysis()
+        analysis.setSettings { $0 = .byLevel }
         XCTAssertFalse(analysis.isCurrent)
         await analysis.analyse(image: image).value
         XCTAssertEqual(analysis.report?.summary.total, 5)
@@ -289,6 +291,7 @@ nonisolated final class ParticleTests: XCTestCase {
     @MainActor func testAMaskPreviewDuringShowObjectsLeavesTheRunToLand() async throws {
         let image = CalibratedImage(width: Self.width, height: Self.height, pixels: Self.planted(), x: nil, y: nil, fileName: "p.dm4", source: "", voltage: nil)
         let analysis = ParticleAnalysis()
+        analysis.setSettings { $0 = .byLevel }
         analysis.setPreviewsMask(true)
         let run = analysis.analyse(image: image)
         XCTAssertTrue(analysis.isComputing)
@@ -307,6 +310,7 @@ nonisolated final class ParticleTests: XCTestCase {
     @MainActor func testReleasingThePixelsCancelsARunningShowObjects() async throws {
         let image = CalibratedImage(width: Self.width, height: Self.height, pixels: Self.planted(), x: nil, y: nil, fileName: "p.dm4", source: "", voltage: nil)
         let analysis = ParticleAnalysis()
+        analysis.setSettings { $0 = .byLevel }
         let run = analysis.analyse(image: image)
         XCTAssertTrue(analysis.isComputing)
         analysis.releasePixels()
@@ -322,7 +326,7 @@ nonisolated final class ParticleTests: XCTestCase {
         let pixels = Self.planted(), w = Self.width, h = Self.height
         let task = Task.detached { () throws -> ParticleReport in
             withUnsafeCurrentTask { $0?.cancel() }
-            return try ParticleCompute.analyse(pixels: pixels, width: w, height: h, settings: ParticleSettings())
+            return try ParticleCompute.analyse(pixels: pixels, width: w, height: h, settings: .byLevel)
         }
         do {
             _ = try await task.value

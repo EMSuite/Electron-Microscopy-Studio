@@ -166,7 +166,7 @@ nonisolated final class ExportedTablesTests: XCTestCase {
     // MARK: - The Image room
 
     func testTheParticlesNumbersAreTheTables() throws {
-        let report = try ParticleCompute.analyse(pixels: ParticleTests.planted(), width: ParticleTests.width, height: ParticleTests.height, settings: ParticleSettings())
+        let report = try ParticleCompute.analyse(pixels: ParticleTests.planted(), width: ParticleTests.width, height: ParticleTests.height, settings: .byLevel)
         let scale = ParticleScale(perPixel: 0.2537, unit: "nm")
         let rows = report.objects.map { ParticleRow($0, scale: scale) }
         XCTAssertFalse(rows.isEmpty)

@@ -1,8 +1,9 @@
 // The Particles view's compute, on ImagoKit: Gaussian smoothing (`SeparableFilters.gaussianFilter`), a threshold on the raw range,
 // connected-component labelling (`Segmentation.label`) and the objects' moments (`Segmentation.objectMoments`). Nothing here is a
-// number of macTEM's own: the threshold is `Thresholding.level` (a fraction of the raw range) or `Thresholding.otsu`, the compare is
+// number of macTEM's own: the automatic outlines are `ObjectDetection.find` (what stands above the image's own noise; the kit's
+// docs/parity.md counts it on public images), the threshold is `Thresholding.level` (a fraction of the raw range) or `Thresholding.otsu`, the compare is
 // `.mask`, objects below the minimum area are removed from the mask by `BinaryMorphology.removeSmallObjects`, touching objects are parted
-// by scikit-image's recipe on the kit's functions (`ParticleCompute.split`: `DistanceTransform.euclidean`, `PeakLocalMax.find`,
+// at their necks (`ObjectDetection.separate`) or by scikit-image's recipe on the kit's functions (`ParticleCompute.split`: `DistanceTransform.euclidean`, `PeakLocalMax.find`,
 // `Segmentation.watershed`, #1315), the summary (counts, a median
 // and a mean of the kit's lengths and widths, the Miles–Lantuéjoul areal density) is `ObjectStatistics.arealDensity`, and the labels and
 // every length, width, angle and centroid are ImagoKit's.
@@ -14,30 +15,69 @@ import TEMImages
 
 package nonisolated struct ParticleSettings: Equatable, Sendable {
     package enum Polarity: String, Sendable, CaseIterable, Identifiable {
+        /// Read from the image: the side whose outlines are sharper against the noise, or with a level the side that covers less of it.
+        case automatic
         case bright, dark
         package var id: String { rawValue }
-        package var title: String { self == .bright ? "Bright" : "Dark" }
+        package var title: String {
+            switch self {
+            case .automatic: "Auto"
+            case .bright: "Bright"
+            case .dark: "Dark"
+            }
+        }
     }
 
-    /// How the threshold is chosen: the slider's fraction of the range, or Otsu's level of the pixels the objects are cut from.
+    /// How the objects are told from the background.
     package enum Method: String, Sendable, CaseIterable, Identifiable {
-        case manual, otsu
+        /// What stands above the image's own noise, each object outlined at half its own height (`ObjectDetection.find`).
+        case automatic
+        /// The slider's fraction of the range.
+        case manual
+        /// Otsu's level of the pixels the objects are cut from.
+        case otsu
         package var id: String { rawValue }
-        package var title: String { self == .manual ? "Manual" : "Otsu" }
+        package var title: String {
+            switch self {
+            case .automatic: "Auto"
+            case .manual: "Manual"
+            case .otsu: "Otsu"
+            }
+        }
     }
 
-    package var polarity: Polarity = .bright
-    package var method: Method = .manual
+    /// Where touching objects are parted.
+    package enum Split: String, Sendable, CaseIterable, Identifiable {
+        /// Where the outline narrows to a neck: a long precipitate stays in one piece (`ObjectDetection.separate`).
+        case necks
+        /// One object for each centre, at least `minimumCentreDistance` apart: a long object is cut into pieces of that length (#1375).
+        case centres
+        package var id: String { rawValue }
+        package var title: String { self == .necks ? "Necks" : "Distance" }
+    }
+
+    /// With `.automatic`: how many objects are expected in 100 images of noise alone.
+    package static let falseObjectsInHundredImages = 1
+    /// With `.automatic`: how high an object must be against the typical one, not to be left out as weaker.
+    package static let leastHeight = 0.5
+
+    package var polarity: Polarity = .automatic
+    package var method: Method = .automatic
     /// The threshold as a fraction of the raw finite range: 0 is the minimum, 1 the maximum (`.manual` only).
     package var thresholdFraction = 0.5
-    /// Gaussian smoothing before the threshold, in pixels; 0 is none.
+    /// Gaussian smoothing before the threshold, in pixels; 0 is none, and with `.automatic` the one that suits the image.
     package var sigma = 0.0
+    /// Levels the image first: a slope, a bowl or a lens's fall-off (`.automatic` only).
+    package var unevenBackground = false
+    /// Leaves out what is under half as high as the typical object, scratches of the support for one, and counts it (`.automatic` only).
+    package var leavesOutWeaker = true
     package var connectivity: Segmentation.Connectivity = .eight
     /// An object of fewer pixels is removed from the mask before the objects are labelled.
     package var minimumArea = 4
-    /// Parts objects that touch (`ParticleCompute.split`): one object for each centre, the local maxima of the distance to the background.
+    /// Parts objects that touch.
     package var splitsTouching = true
-    /// The smallest distance between the centres of two parts, in pixels: `peak_local_max`'s `min_distance`.
+    package var split: Split = .necks
+    /// With `.centres`: the smallest distance between the centres of two parts, in pixels, `peak_local_max`'s `min_distance`.
     package var minimumCentreDistance = 10
     /// Leaves an object cut by the image's edge, or by the region's border, out of the objects, the count and the statistics.
     package var leavesOutEdge = false
@@ -76,6 +116,10 @@ package nonisolated struct ParticleSummary: Equatable, Sendable {
     package var small = 0
     /// Cut by the edge and left out (`ParticleSettings.leavesOutEdge`): in no other count, and not listed.
     package var edgeLeftOut = 0
+    /// Whether the objects were told from the noise (`.automatic`), not by a level: what an empty list says.
+    package var isAgainstNoise = false
+    /// Above the noise, but weaker than half the typical object and left out (`ParticleSettings.leavesOutWeaker`): in no other count either.
+    package var weakerLeftOut = 0
     /// Over the counted objects, in pixels; nil with none.
     package var medianLengthPx: Double?
     package var meanLengthPx: Double?
@@ -89,14 +133,39 @@ package nonisolated struct ParticleReport: Equatable, Sendable {
     package let settings: ParticleSettings
     package let width: Int
     package let height: Int
-    /// The raw value the threshold fraction stood for.
-    package let thresholdValue: Float
+    /// The raw value of the level; nil when each object has its own (`.automatic`).
+    package let thresholdValue: Float?
+    /// The side the objects lie on, `.bright` or `.dark`: the one asked for, or the one found.
+    package let side: ParticleSettings.Polarity
+    /// What `.automatic` chose; nil with a level, and when nothing stands above the noise.
+    package let limit: ParticleNoiseLimit?
     package let objects: [ParticleObject]
     package let summary: ParticleSummary
     /// The image's size, zero outside the region analysed.
     package let labels: Segmentation.LabelImage
     /// The rows of the databar that the image analysed was cut free of (`ImageDatabar`); 0 for none.
     package let databarRows: Int
+}
+
+/// What the automatic outlines were found with (`ObjectDetection.Detection`), in the image's own intensity and pixels.
+package nonisolated struct ParticleNoiseLimit: Equatable, Sendable {
+    /// The Gaussian smoothing the objects were found at.
+    package let smoothing: Double
+    /// The noise left after it, one standard deviation.
+    package let noise: Double
+    /// How far above that image's background something must rise to be an object.
+    package let height: Double
+    /// The scale the background was levelled at; nil when it was not.
+    package let backgroundScale: Double?
+    package let weaker: Int
+}
+
+/// The mask the objects are labelled in, and how it came about.
+package nonisolated struct ParticleCut: Sendable {
+    package let mask: [Bool]
+    package let threshold: Float?
+    package let side: ParticleSettings.Polarity
+    package let limit: ParticleNoiseLimit?
 }
 
 /// The region to analyse as pixels (pure): the rectangle a drag covers, and the region held to an image.
@@ -176,24 +245,75 @@ package nonisolated enum ParticleCompute {
         return try SeparableFilters.gaussianFilter(clean, rows: height, columns: width, sigma: (row: sigma, column: sigma))
     }
 
+    /// The objects' pixels under `settings`: what stands above the noise (`.automatic`), or what is on the object side of a level.
+    package static func mask(pixels: [Float], width: Int, height: Int, range: ClosedRange<Float>, settings: ParticleSettings) throws -> ParticleCut {
+        settings.method == .automatic ? try aboveNoise(pixels: pixels, width: width, height: height, settings: settings)
+            : try beyondLevel(pixels: pixels, width: width, height: height, range: range, settings: settings)
+    }
+
+    /// `ObjectDetection.find` on the image, or on the region's pixels alone. A pixel that is not finite is read as the median of the others:
+    /// the low end would be a dark object.
+    private static func aboveNoise(pixels: [Float], width: Int, height: Int, settings: ParticleSettings) throws -> ParticleCut {
+        let region = ParticleRegion.clamped(settings.region, width: width, height: height)
+        var data = region.map { ParticleRegion.crop(pixels, width: width, to: $0) } ?? pixels
+        if !data.allSatisfy(\.isFinite) {
+            let finite = data.filter(\.isFinite).sorted()
+            guard !finite.isEmpty else { throw ParticleError.noFiniteValues }
+            data = data.map { $0.isFinite ? $0 : finite[finite.count / 2] }
+        }
+        let asked: ObjectDetection.Side? = switch settings.polarity {
+        case .automatic: nil
+        case .bright: .brighter
+        case .dark: .darker
+        }
+        let found = try ObjectDetection.find(data, rows: region?.height ?? height, columns: region?.width ?? width, settings: .init(
+            side: asked, smoothing: settings.sigma > 0 ? min(settings.sigma, 1024) : nil, unevenBackground: settings.unevenBackground,
+            falseAlarmRate: Double(ParticleSettings.falseObjectsInHundredImages) / 100, leastHeight: settings.leavesOutWeaker ? ParticleSettings.leastHeight : 0))
+        guard let found else {
+            // Nothing found lies on no side; the one asked for, or bright, is what the report says of its empty list.
+            return ParticleCut(mask: [Bool](repeating: false, count: pixels.count), threshold: nil,
+                               side: settings.polarity == .dark ? .dark : .bright, limit: nil)
+        }
+        var mask = found.mask
+        if let region {
+            mask = [Bool](repeating: false, count: pixels.count)
+            for row in 0..<region.height {
+                let to = (region.row + row) * width + region.col
+                mask.replaceSubrange(to..<(to + region.width), with: found.mask[(row * region.width)..<((row + 1) * region.width)])
+            }
+        }
+        return ParticleCut(mask: mask, threshold: nil, side: found.side == .brighter ? .bright : .dark,
+                           limit: ParticleNoiseLimit(smoothing: found.smoothing, noise: found.noise, height: found.limit,
+                                                     backgroundScale: found.backgroundScale, weaker: found.weaker))
+    }
+
     /// `true` where the (smoothed) pixel is on the object side of the threshold. The manual level is a fraction of the raw range;
     /// Otsu's is ImagoKit's `threshold_otsu` of the finite pixels the mask is cut from (the smoothed ones when sigma > 0).
     /// With a region (`settings.region`), Otsu's level is of the region's pixels and the mask is false outside it; the image is smoothed
     /// whole first, so the region's border is not an edge of the filter.
-    package static func mask(pixels: [Float], width: Int, height: Int, range: ClosedRange<Float>, settings: ParticleSettings) throws -> (mask: [Bool], threshold: Float) {
+    private static func beyondLevel(pixels: [Float], width: Int, height: Int, range: ClosedRange<Float>, settings: ParticleSettings) throws -> ParticleCut {
         let region = ParticleRegion.clamped(settings.region, width: width, height: height)
         let data = try smoothed(pixels, width: width, height: height, sigma: settings.sigma, low: range.lowerBound)
+        // The pixels the level is judged by; made only where they are needed.
+        func finite() throws -> [Float] {
+            let values = (region.map { ParticleRegion.crop(data, width: width, to: $0) } ?? data).filter(\.isFinite)
+            guard !values.isEmpty else { throw ParticleError.noFiniteValues }
+            return values
+        }
         let t: Float
-        switch settings.method {
-        case .manual:
+        if settings.method == .otsu {
+            t = Float(try Thresholding.otsu(.float32(finite())))
+        } else {
             guard let level = Thresholding.level(pixels, atFraction: settings.thresholdFraction) else { throw ParticleError.noFiniteValues }
             t = level
-        case .otsu:
-            let finite = (region.map { ParticleRegion.crop(data, width: width, to: $0) } ?? data).filter(\.isFinite)
-            guard !finite.isEmpty else { throw ParticleError.noFiniteValues }
-            t = Float(try Thresholding.otsu(.float32(finite)))
         }
-        var mask = Thresholding.mask(data, threshold: t, polarity: settings.polarity == .bright ? .bright : .dark)
+        var side = settings.polarity
+        if side == .automatic {
+            // Objects cover less of an image than what they lie on.
+            let values = try finite()
+            side = 2 * values.count { $0 > t } <= values.count ? .bright : .dark
+        }
+        var mask = Thresholding.mask(data, threshold: t, polarity: side == .bright ? .bright : .dark)
         if let region {
             for row in 0..<height {
                 let inRows = row >= region.row && row < region.row + region.height
@@ -201,7 +321,7 @@ package nonisolated enum ParticleCompute {
                     && !(inRows && col >= region.col && col < region.col + region.width) { mask[row * width + col] = false }
             }
         }
-        return (mask, t)
+        return ParticleCut(mask: mask, threshold: t, side: side, limit: nil)
     }
 
     /// `components`, the connected components of `mask`, with touching objects parted, as scikit-image's watershed example does it:
@@ -226,15 +346,33 @@ package nonisolated enum ParticleCompute {
         return Segmentation.LabelImage(width: w, height: h, labels: labels, count: peaks.count)
     }
 
+    /// `components`, the connected components of `mask`, parted where they narrow to a neck (`ObjectDetection.separate`). The kit's parts are
+    /// 8-connected: with 4-connected components a part that holds two of them is two objects.
+    package static func splitAtNecks(_ components: Segmentation.LabelImage, mask: [Bool]) throws -> Segmentation.LabelImage {
+        guard components.count > 0 else { return components }
+        let parts = try ObjectDetection.separate(mask, rows: components.height, columns: components.width)
+        struct Pair: Hashable { let part: Int32, component: Int32 }
+        var numbers: [Pair: Int32] = [:]
+        let labels = zip(parts.labels, components.labels).map { part, component -> Int32 in
+            guard component > 0 else { return 0 }
+            let pair = Pair(part: part, component: component)
+            if let number = numbers[pair] { return number }
+            let number = Int32(numbers.count + 1)
+            numbers[pair] = number
+            return number
+        }
+        return Segmentation.LabelImage(width: components.width, height: components.height, labels: labels, count: numbers.count)
+    }
+
     /// The largest hole taken for noise, in pixels. Fixed, not the minimum area: raised past the gaps of a packed cluster, that closed them
     /// and the cluster was one object.
     private static let pinhole = 3
 
     /// `mask` with its holes of up to `pinhole` pixels closed, none larger than what is dropped as too small an object. The background's
-    /// connectivity is the other one, as a hole must be cut off from it. With centres allowed closer than the default the person is after
+    /// connectivity is the other one, as a hole must be cut off from it. With `.centres` allowed closer than the default the person is after
     /// small particles, whose gaps when packed are no larger than a pinhole (0.16 r² px between three discs of radius r): nothing is closed.
     private static func closingPinholes(_ mask: [Bool], width: Int, height: Int, settings: ParticleSettings) throws -> [Bool] {
-        guard settings.minimumCentreDistance >= ParticleSettings().minimumCentreDistance else { return mask }
+        guard settings.split == .necks || settings.minimumCentreDistance >= ParticleSettings().minimumCentreDistance else { return mask }
         return try BinaryMorphology.removeSmallObjects(mask.map { !$0 }, width: width, height: height, maxSize: min(settings.minimumArea - 1, pinhole),
                                                 connectivity: settings.connectivity == .eight ? .four : .eight).map { !$0 }
     }
@@ -281,14 +419,14 @@ package nonisolated enum ParticleCompute {
         let full = try mask(pixels: pixels, width: width, height: height, range: range, settings: settings)
         // With a region, the objects are found in its pixels alone: its border is the frame (edge objects, the density's area).
         let region = ParticleRegion.clamped(settings.region, width: width, height: height)
-        let cut = (mask: region.map { ParticleRegion.crop(full.mask, width: width, to: $0) } ?? full.mask, threshold: full.threshold)
+        let mask = region.map { ParticleRegion.crop(full.mask, width: width, to: $0) } ?? full.mask
         let w = region?.width ?? width, h = region?.height ?? height
         // A cancelled run (its file closed, #618) stops between stages and lets go of the image it took.
         try Task.checkCancellation()
-        let found = try Segmentation.label(cut.mask, width: w, height: h, connectivity: settings.connectivity)
+        let found = try Segmentation.label(mask, width: w, height: h, connectivity: settings.connectivity)
         try Task.checkCancellation()
         // scikit-image's `remove_small_objects(max_size=)` clears objects of at most max_size pixels: below the minimum is minimum − 1.
-        let kept = try BinaryMorphology.removeSmallObjects(cut.mask, width: w, height: h, maxSize: settings.minimumArea - 1,
+        let kept = try BinaryMorphology.removeSmallObjects(mask, width: w, height: h, maxSize: settings.minimumArea - 1,
                                                            connectivity: settings.connectivity)
         try Task.checkCancellation()
         let components = try Segmentation.label(kept, width: w, height: h, connectivity: settings.connectivity)
@@ -298,8 +436,9 @@ package nonisolated enum ParticleCompute {
             // The centres are looked for with the pinholes noise leaves in an object closed: each moved the distance's maxima, and one noisy
             // disc came back as many (#1375). The objects keep their own pixels.
             let whole = try closingPinholes(kept, width: w, height: h, settings: settings)
-            let parted = try split(Segmentation.label(whole, width: w, height: h, connectivity: settings.connectivity), mask: whole,
-                                   minimumCentreDistance: settings.minimumCentreDistance, connectivity: settings.connectivity)
+            let connected = try Segmentation.label(whole, width: w, height: h, connectivity: settings.connectivity)
+            let parted = settings.split == .necks ? try splitAtNecks(connected, mask: whole)
+                : try split(connected, mask: whole, minimumCentreDistance: settings.minimumCentreDistance, connectivity: settings.connectivity)
             labels = Segmentation.LabelImage(width: w, height: h, labels: zip(parted.labels, kept).map { $1 ? $0 : 0 }, count: parted.count)
         }
         // A part below the minimum area is removed as any small object is.
@@ -319,6 +458,8 @@ package nonisolated enum ParticleCompute {
         s.edge = density.edgeExcluded
         s.small = small
         s.edgeLeftOut = edgeLeftOut
+        s.isAgainstNoise = settings.method == .automatic
+        s.weakerLeftOut = full.limit?.weaker ?? 0
         s.total = s.counted + s.edge + s.small
         s.medianLengthPx = density.medianLength
         let lengths = objects.filter(\.isCounted).map(\.moments.lengthPx)
@@ -335,8 +476,8 @@ package nonisolated enum ParticleCompute {
             }
             placed = Segmentation.LabelImage(width: width, height: height, labels: grid, count: labels.count)
         }
-        return ParticleReport(settings: settings, width: width, height: height, thresholdValue: cut.threshold, objects: objects,
-                              summary: s, labels: placed, databarRows: databarRows)
+        return ParticleReport(settings: settings, width: width, height: height, thresholdValue: full.threshold, side: full.side, limit: full.limit,
+                              objects: objects, summary: s, labels: placed, databarRows: databarRows)
     }
 
     /// The scale lengths are shown in: the x axis (ImagoKit's `ScaleBarMath.sampling`), or pixels when the image is not calibrated
@@ -361,6 +502,7 @@ package nonisolated enum ParticleFormat {
     package static func counts(_ s: ParticleSummary) -> String {
         let edge = s.edgeLeftOut > 0 ? "\(s.edgeLeftOut) edge left out" : "\(s.edge) edge"
         return "\(s.total) object\(s.total == 1 ? "" : "s") · \(s.counted) counted · \(edge) · \(s.small) small"
+            + (s.weakerLeftOut > 0 ? " · \(s.weakerLeftOut) weaker left out" : "")
     }
 
     /// "Databar left out (128 px)"; nil when none was.
@@ -371,9 +513,9 @@ package nonisolated enum ParticleFormat {
     /// The three choices of what is counted (#1315), for the CSV's provenance.
     package static func separation(_ r: ParticleReport) -> String {
         let s = r.settings
-        let split = s.splitsTouching
-            ? "on, smallest distance between centres \(s.minimumCentreDistance) px (watershed of the distance to the background: ImagoKit Segmentation.watershed)"
-            : "off"
+        let split = !s.splitsTouching ? "off" : s.split == .necks
+            ? "on, at necks under 0.9 of the smaller part's half-width and 1.5 px narrower than it (ImagoKit ObjectDetection.separate)"
+            : "on, smallest distance between centres \(s.minimumCentreDistance) px (watershed of the distance to the background: ImagoKit Segmentation.watershed)"
         return "split touching particles: \(split); edge particles left out: \(s.leavesOutEdge ? "yes" : "no"); "
             + "databar left out: \(r.databarRows > 0 ? "\(r.databarRows) px" : "none")"
     }
@@ -386,12 +528,16 @@ package nonisolated enum ParticleFormat {
             .compactMap(\.self).joined(separator: " · ")
     }
 
+    /// A simulated or drawn image has no noise to measure against.
+    package static let nothingAboveNoise = "Nothing stands out from this image's noise. For an image without noise, such as a simulation, choose Otsu or Manual."
+
     /// Why no size is given: nothing found, or every object cut by the edge, whose size is not the object's.
     private static func noSizes(_ s: ParticleSummary) -> String {
         // Edge objects left out are not in the total: they are why nothing is counted all the same.
         let cut = s.edge + s.edgeLeftOut
         if cut > 0 { return "No object is counted: the edge cuts \(cut == 1 ? "the one found" : "all \(cut)"), so no size is given." }
-        return s.total == 0 ? "No objects above the threshold." : "No object is counted: all are below the minimum area."
+        guard s.total == 0 else { return "No object is counted: all are below the minimum area." }
+        return s.isAgainstNoise ? nothingAboveNoise : "No objects above the threshold."
     }
 
     /// Why the sizes are in pixels; nil for a calibrated image.
@@ -412,12 +558,36 @@ package nonisolated enum ParticleFormat {
         return "areal density \(number(d)) /\(scale.unit)² (edge-corrected)"
     }
 
+    /// "Dark objects, found at smoothing σ 1.4 px": what `.automatic` chose; nil with a level, and when nothing was found.
+    package static func chosen(_ r: ParticleReport, locale: Locale = UnitDisplay.reader) -> String? {
+        guard let limit = r.limit else { return nil }
+        let side = r.side == .dark ? "Dark" : "Bright"
+        return "\(side) objects, found at smoothing σ \(number(limit.smoothing, locale: locale)) px"
+            + (limit.backgroundScale.map { ", background levelled at \(number($0, locale: locale)) px" } ?? "")
+    }
+
     /// How the threshold was chosen, for the CSV's provenance line (point decimals: `csvNumber`).
     package static func threshold(_ r: ParticleReport) -> String {
-        switch r.settings.method {
-        case .manual: "fraction \(csvNumber(r.settings.thresholdFraction)) of the raw range = \(csvNumber(Double(r.thresholdValue)))"
-        case .otsu: "Otsu (ImagoKit Thresholding.otsu, 256 bins) = \(csvNumber(Double(r.thresholdValue)))"
+        let level = r.thresholdValue.map { csvNumber(Double($0)) } ?? "none"
+        return switch r.settings.method {
+        case .automatic: automatic(r)
+        case .manual: "fraction \(csvNumber(r.settings.thresholdFraction)) of the raw range = \(level)"
+        case .otsu: "Otsu (ImagoKit Thresholding.otsu, 256 bins) = \(level)"
         }
+    }
+
+    private static func automatic(_ r: ParticleReport) -> String {
+        let rate = "\(ParticleSettings.falseObjectsInHundredImages) false object expected in 100 images of noise (ImagoKit ObjectDetection.find)"
+        guard let limit = r.limit else { return "nothing above the noise at \(rate)" }
+        return "above the noise at \(rate): noise \(csvNumber(limit.noise)) and limit \(csvNumber(limit.height)) over the background in the smoothed image; "
+            + "each outlined at half its own height, "
+            + (r.settings.leavesOutWeaker ? "\(limit.weaker) under half the typical height left out" : "weaker ones kept")
+            + (limit.backgroundScale.map { "; background levelled at \(csvNumber($0)) px" } ?? "")
+    }
+
+    /// The side the objects lie on, and whether it was asked for or found.
+    package static func side(_ r: ParticleReport) -> String {
+        r.side.rawValue + (r.settings.polarity == .automatic ? " (from the image)" : "")
     }
 
     /// " region x 10 y 20 500 x 400 px (its border is the edge, the density per its area)," with a region; empty for the whole image, so
@@ -435,7 +605,7 @@ package nonisolated enum ParticleFormat {
             ? "# areal density: \(String(format: "%.6g", density ?? 0)) per \(scale.unit)^2, counted objects weighted by Miles-Lantuejoul's edge correction (ImagoKit ObjectStatistics.arealDensity)"
             : "# areal density: none (the image is not calibrated)"
         var out = ["# \(AppName.writer) particles, file: \(CSVText.headerValue(fileName))",
-                   "# threshold: \(r.settings.polarity.rawValue) objects, \(threshold(r)),\(regionNote(r)) smoothing sigma \(csvNumber(r.settings.sigma)) px, connectivity \(r.settings.connectivity.rawValue), minimum area \(r.settings.minimumArea) px (smaller objects removed: ImagoKit BinaryMorphology.removeSmallObjects)",
+                   "# threshold: \(side(r)) objects, \(threshold(r)),\(regionNote(r)) smoothing sigma \(csvNumber(r.limit?.smoothing ?? r.settings.sigma)) px, connectivity \(r.settings.connectivity.rawValue), minimum area \(r.settings.minimumArea) px (smaller objects removed: ImagoKit BinaryMorphology.removeSmallObjects)",
                    "# \(ParticleFormat.counts(r.summary)); labels, centroids, lengths, widths and angles: ImagoKit Segmentation.objectMoments; counted = not touching the image edge",
                    "# \(separation(r))",
                    densityLine,

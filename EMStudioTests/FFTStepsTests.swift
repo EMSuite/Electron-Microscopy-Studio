@@ -114,9 +114,9 @@ nonisolated final class FFTStepsTests: XCTestCase {
     @MainActor private func openingRoom(_ runs: Runs) -> FFTAnalysis {
         var compute = FFTCompute.live
         let find = compute.find
-        compute.find = { transform, settings in
+        compute.find = { image, transform, settings in
             await runs.pass()
-            return try await find(transform, settings)
+            return try await find(image, transform, settings)
         }
         let analysis = FFTAnalysis(compute: compute)
         analysis.findsSpotsOnOpen = true
@@ -595,6 +595,7 @@ nonisolated final class FFTStepsTests: XCTestCase {
     @MainActor func testFindSpotsIsOneStepFromWhenItLands() async throws {
         let room = try await room(), analysis = room.analysis, undo = room.undo
         undo.groupsByEvent = true
+        analysis.setSpotFinder(method: .strongest)   // of the flat transform the room is given, not of the image's own
         let ids = analysis.spots.map(\.id)
         let run = analysis.findSpots(undoManager: undo)
         analysis.setMaskRadius(5, undoManager: undo)
@@ -1012,7 +1013,7 @@ nonisolated final class FFTStepsTests: XCTestCase {
         for isOnOpen in [true, false] {
             let runs = Runs()
             var compute = FFTCompute.live
-            compute.find = { _, _ in
+            compute.find = { _, _, _ in
                 await runs.pass()
                 return [FFTSpotFinder.Found(row: 37, column: 60, contrast: 0.5)]
             }
@@ -1084,7 +1085,7 @@ nonisolated final class FFTStepsTests: XCTestCase {
     /// Red under: "No spots found" standing over the spacing of a spot touched afterwards.
     @MainActor func testASpotTouchedAfterASearchForNothingIsWhatThereIsToSay() async throws {
         var compute = FFTCompute.live
-        compute.find = { _, _ in [] }
+        compute.find = { _, _, _ in [] }
         let analysis = FFTAnalysis(compute: compute), room = Room(analysis: analysis, runs: Runs(), undo: UndoManager())
         guard case .transforming = analysis.situation else { return XCTFail("before the first transform") }
         analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
@@ -1103,7 +1104,7 @@ nonisolated final class FFTStepsTests: XCTestCase {
     /// Find Spots lists the strongest first and selects none. Red before: the last, the weakest, stayed selected, and its spacing was the headline.
     @MainActor func testFindSpotsSaysHowManyAndNotTheWeakest() async throws {
         var compute = FFTCompute.live
-        compute.find = { _, _ in
+        compute.find = { _, _, _ in
             [FFTSpotFinder.Found(row: 37, column: 60, contrast: 0.5), FFTSpotFinder.Found(row: 37, column: 40, contrast: 0.1)]
         }
         let analysis = FFTAnalysis(compute: compute), room = Room(analysis: analysis, runs: Runs(), undo: UndoManager())

@@ -185,42 +185,66 @@ package nonisolated enum ExportMethods {
                              steps: steps, results: results, drawn: drawn)
     }
 
-    /// The Particles section's record of its CSV: the image, the segmentation's settings (each step scikit-image's, as ImagoKit's
-    /// parity tests hold it) and what it found.
-    package static func particleRecord(app: MethodsRecord.Software, source: MethodsRecord.Source, settings: ParticleSettings,
-                                       thresholdValue: Float, summary: ParticleSummary, databarRows: Int = 0) -> MethodsRecord {
+    /// The Particles section's record of its CSV: the image, the segmentation's settings (the levels and the split by distance are
+    /// scikit-image's, as ImagoKit's parity tests hold them; the noise limit and the split at necks are ImagoKit's own) and what it found.
+    package static func particleRecord(app: MethodsRecord.Software, source: MethodsRecord.Source, report: ParticleReport) -> MethodsRecord {
         let skimage = MethodsRecord.Software(name: "scikit-image", version: "0.26.0")
-        var threshold = [MethodsRecord.Quantity(name: "objects", value: .text(settings.polarity.rawValue)),
-                         MethodsRecord.Quantity(name: "threshold method", value: .text(settings.method.rawValue))]
-        if settings.method == .manual {
-            threshold.append(MethodsRecord.Quantity(name: "threshold fraction of the range", value: .number(settings.thresholdFraction)))
-        }
-        threshold.append(MethodsRecord.Quantity(name: "threshold value", value: .number(Double(thresholdValue))))
+        let settings = report.settings, summary = report.summary
         var objects = [MethodsRecord.Quantity(name: "minimum area", value: .number(Double(settings.minimumArea)), units: "px"),
                        MethodsRecord.Quantity(name: "connectivity", value: .number(Double(settings.connectivity.rawValue))),
                        MethodsRecord.Quantity(name: "split touching particles", value: .flag(settings.splitsTouching))]
-        if settings.splitsTouching {
+        let byDistance = settings.splitsTouching && settings.split == .centres
+        if settings.splitsTouching { objects.append(MethodsRecord.Quantity(name: "split at", value: .text(settings.split.rawValue))) }
+        if byDistance {
             objects.append(MethodsRecord.Quantity(name: "smallest distance between centres",
                                                   value: .number(Double(settings.minimumCentreDistance)), units: "px"))
         }
         objects.append(MethodsRecord.Quantity(name: "edge particles left out", value: .flag(settings.leavesOutEdge)))
-        objects.append(MethodsRecord.Quantity(name: "databar left out", value: .number(Double(databarRows)), units: "px"))
-        let steps = [
-            MethodsRecord.Step(name: "Smoothing", method: "Gaussian filter", reference: skimage,
-                               settings: [MethodsRecord.Quantity(name: "sigma", value: .number(settings.sigma), units: "px")]),
-            MethodsRecord.Step(name: "Threshold", method: settings.method == .otsu ? "Otsu's level" : "a level on the raw range",
-                               reference: skimage, settings: threshold),
-            MethodsRecord.Step(name: "Objects", method: settings.splitsTouching
-                                   ? "small objects removed, connected components labelled, touching objects split by a watershed of the "
-                                       + "distance to the background, the objects' moments"
-                                   : "small objects removed, connected components labelled, the objects' moments",
-                               reference: skimage, settings: objects),
+        objects.append(MethodsRecord.Quantity(name: "databar left out", value: .number(Double(report.databarRows)), units: "px"))
+        let parting = !settings.splitsTouching ? "" : byDistance ? "touching objects split by a watershed of the distance to the background, "
+            : "touching objects split by a watershed of the distance to the background where they narrow to a neck, "
+        let steps = particleOutlines(report, skimage: skimage) + [
+            MethodsRecord.Step(name: "Objects", method: "small objects removed, connected components labelled, \(parting)the objects' moments",
+                               reference: settings.splitsTouching && !byDistance ? nil : skimage, settings: objects),
         ]
-        let results = [("objects found", summary.total), ("counted", summary.counted), ("touching the edge", summary.edge),
+        var results = [("objects found", summary.total), ("counted", summary.counted), ("touching the edge", summary.edge),
                        ("edge objects left out", summary.edgeLeftOut), ("removed as small", summary.small)]
-            .map { MethodsRecord.Quantity(name: $0.0, value: .number(Double($0.1))) }
+        if summary.isAgainstNoise { results.append(("weaker objects left out", summary.weakerLeftOut)) }
         return MethodsRecord(app: app, room: "image", exportKind: "particles-csv", kits: kits, references: [skimage], sources: [source],
-                             steps: steps, results: results, drawn: [])
+                             steps: steps, results: results.map { MethodsRecord.Quantity(name: $0.0, value: .number(Double($0.1))) }, drawn: [])
+    }
+
+    /// How the objects were told from the background: smoothing and a level, or the noise limit with what it chose.
+    private static func particleOutlines(_ report: ParticleReport, skimage: MethodsRecord.Software) -> [MethodsRecord.Step] {
+        let settings = report.settings
+        var threshold = [MethodsRecord.Quantity(name: "objects", value: .text(report.side.rawValue)),
+                         MethodsRecord.Quantity(name: "side chosen from the image", value: .flag(settings.polarity == .automatic)),
+                         MethodsRecord.Quantity(name: "threshold method", value: .text(settings.method.rawValue))]
+        func add(_ name: String, _ value: Double, _ units: String? = nil) {
+            threshold.append(MethodsRecord.Quantity(name: name, value: .number(value), units: units))
+        }
+        guard settings.method == .automatic else {
+            if settings.method == .manual { add("threshold fraction of the range", settings.thresholdFraction) }
+            if let value = report.thresholdValue { add("threshold value", Double(value)) }
+            return [
+                MethodsRecord.Step(name: "Smoothing", method: "Gaussian filter", reference: skimage,
+                                   settings: [MethodsRecord.Quantity(name: "sigma", value: .number(settings.sigma), units: "px")]),
+                MethodsRecord.Step(name: "Threshold", method: settings.method == .otsu ? "Otsu's level" : "a level on the raw range",
+                                   reference: skimage, settings: threshold),
+            ]
+        }
+        add("false objects expected in 100 images of noise", Double(ParticleSettings.falseObjectsInHundredImages))
+        threshold.append(MethodsRecord.Quantity(name: "smoothing chosen from the image", value: .flag(settings.sigma == 0)))
+        if let limit = report.limit {
+            add("smoothing sigma", limit.smoothing, "px")
+            add("noise after smoothing", limit.noise)
+            add("limit above the background", limit.height)
+        }
+        threshold.append(MethodsRecord.Quantity(name: "uneven background levelled", value: .flag(settings.unevenBackground)))
+        if let scale = report.limit?.backgroundScale { add("background scale", scale, "px") }
+        add("least height against the typical object", settings.leavesOutWeaker ? ParticleSettings.leastHeight : 0)
+        return [MethodsRecord.Step(name: "Threshold", method: "objects above the image's own noise (the noise limit of a Gaussian random field, "
+            + "Worsley et al. 1992, J. Cereb. Blood Flow Metab. 12, 900), each outlined at half its own height", settings: threshold)]
     }
 
     /// The Diffraction room's record of the pattern's readout, in the order a methods section tells it: where the centre came from,

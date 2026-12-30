@@ -191,26 +191,31 @@ extension MacTEMAgentDoor {
             return .json(imageRoom(appState, item))
         }),
         said(AgentTool(name: "set_particles", title: "Particles settings",
-                       summary: "The Image room's Particles section, only those given: polarity (bright or dark objects), method "
-                           + "(manual or otsu), threshold (the Level slider's raw intensity, manual only), sigma (smoothing, px), "
-                           + "connectivity (4 or 8), minimum_area (px²), split_touching (Split touching particles) with centre_distance (px, the smallest distance between two centres), leave_out_edge (Leave out edge particles), region (\"x y width height\" in image pixels, as Draw Region) "
+                       summary: "The Image room's Particles section, only those given: polarity (automatic, bright or dark objects), "
+                           + "method (automatic: what stands above the image's noise; manual or otsu: a level), threshold (the Level slider's raw "
+                           + "intensity, manual only), sigma (smoothing, px), uneven_background and leave_out_weaker (automatic only), "
+                           + "connectivity (4 or 8), minimum_area (px²), split_touching (Split touching particles) with split_at (necks, or centres with centre_distance, px, the smallest distance between two), leave_out_edge (Leave out edge particles), region (\"x y width height\" in image pixels, as Draw Region) "
                            + "or whole_image, tint_mask; show true presses Show Objects (answers at once; get_image_room says "
                            + "computing), hide true hides the objects; select picks an object by number as the table does, 0 none.",
                        input: .window,
                        parameters: [
-                           AgentParameter("polarity", .choice(ParticleSettings.Polarity.allCases.map(\.rawValue)), summary: "Bright or dark objects."),
-                           AgentParameter("method", .choice(ParticleSettings.Method.allCases.map(\.rawValue)), summary: "How the level is chosen."),
-                           AgentParameter("threshold", .number(-1e30...1e30), summary: "The level in the image's raw intensity (manual)."),
-                           AgentParameter("sigma", .number(0...1_000), summary: "Gaussian smoothing before the threshold, px; 0 none."),
+                           AgentParameter("polarity", .choice(ParticleSettings.Polarity.allCases.map(\.rawValue)), summary: "Bright or dark objects; automatic reads it from the image."),
+                           AgentParameter("method", .choice(ParticleSettings.Method.allCases.map(\.rawValue)), summary: "How objects are told from the background."),
+                           AgentParameter("threshold", .number(-1e30...1e30), summary: "The level in the image's raw intensity; given without a method it sets manual."),
+                           AgentParameter("sigma", .number(0...1_000), summary: "Gaussian smoothing first, px; 0 none, or with automatic the one that suits the image."),
+                           AgentParameter("uneven_background", .boolean, summary: "Automatic: level a slope or shading first."),
+                           AgentParameter("leave_out_weaker", .boolean, summary: "Automatic: leave out what is under half as high as the typical object."),
                            AgentParameter("connectivity", .choice(["4", "8"]), summary: "4- or 8-connected objects."),
                            AgentParameter("minimum_area", .integer(1...100_000), summary: "Smaller objects are removed, px²."),
-                           AgentParameter("split_touching", .boolean, summary: "Part particles that touch (a watershed); on by default."),
+                           AgentParameter("split_touching", .boolean, summary: "Part particles that touch; on by default."),
+                           AgentParameter("split_at", .choice(ParticleSettings.Split.allCases.map(\.rawValue)),
+                                          summary: "Where: at necks (a long particle stays whole), or one for each centre."),
                            AgentParameter("centre_distance", .integer(1...ParticleAnalysis.largestCentreDistance),
-                                          summary: "With the split: the smallest distance between two centres, px."),
+                                          summary: "The smallest distance between two centres, px; given without split_at it sets centres."),
                            AgentParameter("leave_out_edge", .boolean, summary: "Leave out the particles cut by the edge."),
                            AgentParameter("region", .text, summary: "The region to analyse: \"x y width height\" in image pixels."),
                            AgentParameter("whole_image", .boolean, summary: "Analyse the whole image again (clears the region)."),
-                           AgentParameter("tint_mask", .boolean, summary: "Tint the object side of the threshold while editing."),
+                           AgentParameter("tint_mask", .boolean, summary: "Tint the pixels taken for objects while editing."),
                            AgentParameter("show", .boolean, summary: "Show Objects: find, count and outline the objects."),
                            AgentParameter("hide", .boolean, summary: "Hide the objects' outlines."),
                            AgentParameter("select", .integer(0...10_000_000), summary: "The object to outline heavier, by its number in the last table read; "
@@ -331,7 +336,8 @@ extension MacTEMAgentDoor {
             "threshold": AgentJSON.number(range.map { Double($0.lowerBound) + s.thresholdFraction * Double($0.upperBound - $0.lowerBound) }),
             "threshold_fraction": AgentJSON.number(s.thresholdFraction),
             "sigma": AgentJSON.number(s.sigma), "connectivity": s.connectivity.rawValue, "minimum_area": s.minimumArea,
-            "split_touching": s.splitsTouching, "centre_distance": s.minimumCentreDistance, "leave_out_edge": s.leavesOutEdge,
+            "uneven_background": s.unevenBackground, "leave_out_weaker": s.leavesOutWeaker,
+            "split_touching": s.splitsTouching, "split_at": s.split.rawValue, "centre_distance": s.minimumCentreDistance, "leave_out_edge": s.leavesOutEdge,
             "databar_rows": item.databarRowsLeftOut,
             "region": AgentJSON.orNull(region.map { ["x": $0.col, "y": $0.row, "width": $0.width, "height": $0.height] }),
             "region_text": ParticleRegion.text(region),
@@ -347,7 +353,13 @@ extension MacTEMAgentDoor {
             let summary = report.summary
             answer["result"] = [
                 "current": analysis.isCurrent,
-                "level": AgentJSON.number(report.thresholdValue),
+                "level": AgentJSON.number(report.thresholdValue), "side": report.side.rawValue,
+                "above_noise": AgentJSON.orNull(report.limit.map { limit in
+                    ["smoothing": AgentJSON.number(limit.smoothing), "noise": AgentJSON.number(limit.noise),
+                     "limit": AgentJSON.number(limit.height), "background_scale": AgentJSON.number(limit.backgroundScale)]
+                }),
+                "chosen_line": AgentJSON.orNull(ParticleFormat.chosen(report, locale: imagePoint)),
+                "weaker_left_out": summary.weakerLeftOut,
                 "total": summary.total, "counted": summary.counted, "edge": summary.edge, "small": summary.small,
                 "edge_left_out": summary.edgeLeftOut, "databar_rows": report.databarRows,
                 "databar_line": AgentJSON.orNull(ParticleFormat.databar(report)),
@@ -421,11 +433,15 @@ extension MacTEMAgentDoor {
         let analysis = item.particles
         let number = { (key: String) -> Double? in a[key].flatMap(Double.init) }
         // Every check before any change, so a refused call changes nothing.
-        let method = a["method"].flatMap(ParticleSettings.Method.init(rawValue:)) ?? analysis.settings.method
+        // A level or a centre distance given alone asks for the setting it belongs to, as calls written before the automatic outlines do.
+        let method = a["method"].flatMap(ParticleSettings.Method.init(rawValue:))
+            ?? (a["threshold"] != nil && analysis.settings.method == .automatic ? .manual : analysis.settings.method)
         var fraction: Double?
         if let level = number("threshold") {
             guard method == .manual else {
-                return .refusal(status: 409, message: "Otsu chooses the level; set method manual to give a threshold.")
+                return .refusal(status: 409, message: method == .otsu
+                    ? "Otsu chooses the level; set method manual to give a threshold."
+                    : "The automatic outlines take no level; set method manual to give a threshold.")
             }
             guard let range = rawRange, range.upperBound > range.lowerBound else {
                 return .refusal(status: 409, message: "The image has no range to threshold (constant or no finite value).")
@@ -466,6 +482,13 @@ extension MacTEMAgentDoor {
         if let v = number("sigma") { new.sigma = v }
         if let v = a["connectivity"].flatMap(Int.init).flatMap(Segmentation.Connectivity.init(rawValue:)) { new.connectivity = v }
         if let v = a["minimum_area"].flatMap(Int.init) { new.minimumArea = v }
+        if let v = a["uneven_background"] { new.unevenBackground = v == "true" }
+        if let v = a["leave_out_weaker"] { new.leavesOutWeaker = v == "true" }
+        if let v = a["split_at"].flatMap(ParticleSettings.Split.init(rawValue:)) {
+            new.split = v
+        } else if a["centre_distance"] != nil {
+            new.split = .centres
+        }
         if let v = a["split_touching"] { new.splitsTouching = v == "true" }
         if let v = a["centre_distance"].flatMap(Int.init) { new.minimumCentreDistance = v }
         if let v = a["leave_out_edge"] { new.leavesOutEdge = v == "true" }

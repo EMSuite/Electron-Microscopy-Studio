@@ -194,7 +194,7 @@ nonisolated final class SEMCSVQuotingTests: XCTestCase {
         XCTAssertEqual(diagnostics[1], "x,y,t_over_lambda,sigma_counting,i0,i_total,zlp_centre_eV,threshold_eV,thickness_nm,unavailable")
 
         let report = try ParticleCompute.analyse(pixels: ParticleTests.planted(), width: ParticleTests.width, height: ParticleTests.height,
-                                                 settings: ParticleSettings())
+                                                 settings: .byLevel)
         let scale = ParticleScale(perPixel: 0.5, unit: "nm")
         let particles = Self.lines(ParticleFormat.csv(report, scale: scale, fileName: broken))
         XCTAssertEqual(particles[0], "# Electron Microscopy Studio particles, file: a b.dm4")

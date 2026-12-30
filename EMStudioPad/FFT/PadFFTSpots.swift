@@ -42,7 +42,7 @@ struct PadFFTSpots: View {
             Text("Spacing")
             Text("Spatial frequency")
             Text("Angle")
-            Text("Contrast")
+            Text(spots.contains { $0.falseAlarms != nil } ? "Noise chance" : "Contrast")
         }
         .padTableHeader()
     }
@@ -92,7 +92,7 @@ private struct PadFFTSpotRow: View {
                 }
                 Text(FFTRoomFormat.reciprocal(measured.q, realUnit: measured.units))
                 Text(angle.map { FFTRoomFormat.angleText($0) } ?? "\u{2013}")
-                Text(FFTRoomFormat.contrastText(spot) ?? "\u{2013}")
+                Text(FFTRoomFormat.evidenceText(spot) ?? "\u{2013}")
             }
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 12) {

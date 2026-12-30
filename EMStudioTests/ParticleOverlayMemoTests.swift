@@ -16,7 +16,7 @@ nonisolated final class ParticleOverlayMemoTests: XCTestCase {
 
     private static func report() throws -> ParticleReport {
         try ParticleCompute.analyse(pixels: ParticleTests.planted(), width: ParticleTests.width, height: ParticleTests.height,
-                                    settings: ParticleSettings())
+                                    settings: .byLevel)
     }
 
     /// The affine map lands every image point where `panePoint(of:)` does, at any zoom and offset, on a pane wider than the image's box.

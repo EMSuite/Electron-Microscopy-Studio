@@ -130,7 +130,7 @@ nonisolated final class ResultHeaderTests: XCTestCase {
     /// What was searched, and the render's note only while no region leaves the labels out. Mutation: the note staying once a region is drawn.
     func testWhatTheParticlesCover() throws {
         func report(region: PixelCrop? = nil, databar: Int = 0) throws -> ParticleReport {
-            var settings = ParticleSettings()
+            var settings = ParticleSettings.byLevel
             settings.region = region
             return try ParticleCompute.analyse(pixels: ParticleTests.planted(), width: ParticleTests.width, height: ParticleTests.height,
                                                settings: settings, databarRows: databar)

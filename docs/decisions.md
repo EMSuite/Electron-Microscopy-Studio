@@ -1357,6 +1357,25 @@ with an acquisition surface or a scan rotation other than zero is not corrected.
 
 **What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
 
+## 2026-12-29 — Particles and spots are told from the image's own noise (#1375)
+
+**What.** Particles starts on Auto: bright or dark, the smoothing, the limit and each outline come from the image (ImagoKit's
+`ObjectDetection`), and touching particles are parted only where the outline narrows to a neck. Find Spots shows only the spots the noise
+does not explain (`SpectrumSpots`), each with the chance that it is noise. Manual, Otsu, Split at Distance and Strongest stay as choices.
+
+**Why.** On 28 December one dark gold particle was counted as 1,106 objects and four of six spots found were noise, because a level at
+half the range and "the six strongest" always give something. ImageJ's usual recipes (IsoData after a blur and a rolling ball, then a
+watershed) found 1 particle and over 70,000 false ones on public gold images; on TiO2 one of them did well (counts in ImagoKit's docs/parity.md).
+
+- The false alarm rate is fixed at 1 in 100 images and shown, not a control: a person cannot judge a rate from one image.
+- Uneven background is a switch, off by default: levelling takes the inside out of particles larger than its scale.
+- Weaker objects are left out and counted on the line, so nothing goes missing without a word.
+- The finder reads the image again under the window alone. After smoothing nothing is left at the outer frequencies but the window's leakage.
+- Work kept before opens as it was: a record without the new fields is read as the split by distance and the strongest spots.
+- An agent's call that gives only a level, a centre distance or a finder threshold gets the method these belong to, so scripts written before keep their results.
+
+**What would reverse it.** A public image with counted particles on which a level at a fixed rule does better.
+
 ## 2026-12-29 — Pictures hang from the top of their pane, on a quiet ground (#1397)
 
 **What.** A fitted picture in the Image, FFT, Diffraction, Patterns, Indexing and Maps rooms stands at the top of its pane, in the middle of
@@ -1375,7 +1394,7 @@ measuring on it. Preview's centred photo has no table that opens beneath it.
 **What.** The iPad's Image workspace has the FFT step: the image with its box beside the transform, the spots as a list below. The transform, the
 finder, the measured spacing, the refusals, the undo steps and the three exports are the Mac app's (`FFTAnalysis`, `FFTSteps`, `FFTRoomFormat`,
 `ExportSnapshot`). New is what turns touches into them: `FFTBoxGesture` makes a drawn, moved or resized box the region that is transformed,
-and `FFTSpectrumPicture` makes a touch on the transform a bin. The step opens on the whole image with its strongest spots found, as on the Mac.
+and `FFTSpectrumPicture` makes a touch on the transform a bin. The step opens on the whole image with its spots found, as on the Mac.
 A touch within 14 pt of a ring, or of the place across the centre, selects that spot; any other touch measures there. The angle is the Mac's, to the first measured spot, not from the horizontal as in the design's
 picture. A scale set by hand measures the spots again on the same bins, on the Mac too: they kept the spacings of the old scale before. So does the undo of one
 while the FFT is shown. Find Spots selects no spot: the last it lists is the weakest, and its spacing stood as the answer.

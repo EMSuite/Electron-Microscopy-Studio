@@ -25,6 +25,9 @@ package nonisolated struct ImageWork: FileWork {
         package var leavesOutEdge: Bool
         package var region: FFTSavedWork.Region?
         package var showsObjects: Bool
+        /// Nil in a record made before particles were told from the noise: that work reopens with the split by distance it was counted with.
+        package var split: String?
+        package var unevenBackground, leavesOutWeaker: Bool?
 
         package init(_ s: ParticleSettings = ParticleSettings(), showsObjects: Bool = false) {
             polarity = s.polarity.rawValue
@@ -38,6 +41,9 @@ package nonisolated struct ImageWork: FileWork {
             leavesOutEdge = s.leavesOutEdge
             region = s.region.map(FFTSavedWork.Region.init)
             self.showsObjects = showsObjects
+            split = s.split.rawValue
+            unevenBackground = s.unevenBackground
+            leavesOutWeaker = s.leavesOutWeaker
         }
 
         package var settings: ParticleSettings {
@@ -52,6 +58,9 @@ package nonisolated struct ImageWork: FileWork {
             s.minimumCentreDistance = minimumCentreDistance
             s.leavesOutEdge = leavesOutEdge
             s.region = region?.crop
+            s.split = split.map { .init(rawValue: $0) ?? s.split } ?? .centres
+            s.unevenBackground = unevenBackground ?? s.unevenBackground
+            s.leavesOutWeaker = leavesOutWeaker ?? s.leavesOutWeaker
             return s
         }
     }

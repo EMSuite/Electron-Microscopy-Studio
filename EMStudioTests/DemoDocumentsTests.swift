@@ -119,7 +119,7 @@ nonisolated final class DemoDocumentsTests: XCTestCase {
         let planted = DemoDocuments.semParticles.map(\.radius).sorted()
         XCTAssertEqual(planted.count, 24)
         for method in ParticleSettings.Method.allCases {
-            var settings = ParticleSettings()
+            var settings = ParticleSettings.byLevel
             settings.method = method
             let report = try ParticleCompute.analyse(pixels: pixels, width: width, height: height, settings: settings)
             XCTAssertEqual(report.summary.counted, planted.count, method.title)
@@ -136,7 +136,7 @@ nonisolated final class DemoDocumentsTests: XCTestCase {
     /// lattice peak counted as an object.
     func testTheDemoLatticeHasFivePlantedDiscs() throws {
         let image = DemoDocuments.lattice()
-        let report = try ParticleCompute.analyse(pixels: image.pixels, width: image.width, height: image.height, settings: ParticleSettings())
+        let report = try ParticleCompute.analyse(pixels: image.pixels, width: image.width, height: image.height, settings: .byLevel)
         XCTAssertEqual(report.summary.counted, 5, "objects: \(report.objects.map(\.moments.area))")
         XCTAssertEqual(report.summary.total, 5)
         let areas = report.objects.map(\.moments.area).sorted()

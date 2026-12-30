@@ -4,6 +4,7 @@
 // the product with the pixels is `WindowFunction.apply`.
 import Foundation
 import ImagoCore
+import ImagoFFT
 import ImagoFilters
 
 package nonisolated struct FFTPreprocess: Equatable, Sendable {
@@ -89,14 +90,25 @@ package nonisolated struct FFTPreprocess: Equatable, Sendable {
     }
 }
 
-/// "Find spots": the strongest local maxima of the spectrum's display, off the centre, for the d-spacing readout. ImagoKit's
-/// `PeakLocalMax.find` on the display values (the log of the power); the room then ranks them by how much each stands out as a point
-/// (`contrast`) and measures each with the existing spot estimator.
+/// "Find spots" for the d-spacing readout: the spots the image's noise does not explain (`aboveNoise`, ImagoKit's `SpectrumSpots.find`),
+/// or as many as asked for of the strongest local maxima of the spectrum's display, off the centre (`find`: ImagoKit's `PeakLocalMax.find`
+/// on the log of the power, ranked by how much each stands out as a point, `contrast`), which are noise where the lattice gives fewer.
+/// The room measures each with the existing spot estimator.
 package nonisolated enum FFTSpotFinder {
+    package enum Method: String, CaseIterable, Sendable, Identifiable {
+        case noise, strongest
+        package var id: String { rawValue }
+        package var title: String { self == .noise ? "Above Noise" : "Strongest" }
+    }
+
+    /// With `.noise`: how many spots are expected in the transforms of 100 images of noise alone.
+    package static let falseSpotsInHundredImages = 1
+
     package struct Settings: Equatable, Sendable {
+        package var method = Method.noise
         /// The least distance between two peaks, in bins.
         package var minDistance = 8
-        /// A peak must exceed this fraction of the display's range above its minimum (0 to 1), the range taken off the centre (#1184).
+        /// With `.strongest`: a peak must exceed this fraction of the display's range above its minimum (0 to 1), the range taken off the centre (#1184).
         package var thresholdFraction = 0.75
         /// The most spots to put on the spectrum.
         package var count = 6
@@ -105,19 +117,51 @@ package nonisolated enum FFTSpotFinder {
         package init() {}
     }
 
-    /// One peak the finder kept: its bin and its local contrast.
+    /// One peak the finder kept: its bin, and what speaks for it.
     package struct Found: Equatable, Sendable {
         package let row: Int
         package let column: Int
         /// How far the peak stands out as a point (`contrast`, display units): a sharp reflection does, a broad hump (a non-periodic
         /// feature's low-frequency power) and a streak through the centre (the image edges' transform) do not.
-        package let contrast: Float
+        /// nil with `.noise`.
+        package let contrast: Float?
+        /// How many spots this strong the noise alone would give in the whole transform; nil with `.strongest`.
+        package let falseAlarms: Double?
 
-        package init(row: Int, column: Int, contrast: Float) {
-            self.row = row
-            self.column = column
-            self.contrast = contrast
+        package init(row: Int, column: Int, contrast: Float? = nil, falseAlarms: Double? = nil) {
+            self.row = row; self.column = column; self.contrast = contrast; self.falseAlarms = falseAlarms
         }
+    }
+
+    /// The spots of the transform of `region` that its noise does not explain, the least likely to be noise first. The transform is made here,
+    /// of the region less its mean under `window` alone: smoothing and a band-pass change the noise the spots are judged by.
+    package static func aboveNoise(_ region: Micrograph, window: FFTPreprocess.Window, settings: Settings) throws -> [Found] {
+        let rows = region.height, columns = region.width
+        var pixels = region.pixels
+        var sum = 0.0, count = 0
+        for v in pixels where v.isFinite { sum += Double(v); count += 1 }
+        guard count > 0 else { return [] }
+        let mean = Float(sum / Double(count))
+        for i in pixels.indices { pixels[i] = pixels[i].isFinite ? pixels[i] - mean : 0 }
+        var taper: (rows: [Double], columns: [Double])?
+        if let type = window.type {
+            let values = try WindowFunction.window2D(type, rows: rows, columns: columns)
+            pixels = try WindowFunction.apply(window: values, to: pixels)
+            // The 2D window is a function of the distance from the centre: along each axis neighbouring bins are as alike as under the
+            // root of its squares summed over the other axis.
+            var down = [Double](repeating: 0, count: rows), across = [Double](repeating: 0, count: columns)
+            for r in 0..<rows { for c in 0..<columns {
+                let square = values[r * columns + c] * values[r * columns + c]
+                down[r] += square; across[c] += square
+            } }
+            taper = (down.map { $0.squareRoot() }, across.map { $0.squareRoot() })
+        }
+        try Task.checkCancellation()
+        let power = try PowerSpectrum.compute(Micrograph(width: columns, height: rows, pixels: consume pixels, x: nil, y: nil)).power
+        try Task.checkCancellation()
+        return try SpectrumSpots.find(power: power, rows: rows, columns: columns, settings: .init(
+            falseAlarmRate: Double(falseSpotsInHundredImages) / 100, spacing: settings.minDistance, excludedRadius: settings.centreExclusion), taper: taper)
+            .prefix(max(settings.count, 0)).map { Found(row: $0.row, column: $0.column, falseAlarms: $0.falseAlarms) }
     }
 
     /// The ring a peak's contrast is taken against, in bins: from `minDistance` to twice it, outside a reflection's own skirt. The
@@ -163,7 +207,8 @@ package nonisolated enum FFTSpotFinder {
                                       contrast: contrast(clean, width: width, height: height, row: $0.row, column: $0.column,
                                                          ring: ring, centreExclusion: settings.centreExclusion)) }
         let ranked = found.enumerated().sorted { a, b in
-            a.element.contrast > b.element.contrast || (a.element.contrast == b.element.contrast && a.offset < b.offset)
+            let (x, y) = (a.element.contrast ?? 0, b.element.contrast ?? 0)
+            return x > y || (x == y && a.offset < b.offset)
         }
         return ranked.prefix(max(settings.count, 0)).map(\.element)
     }

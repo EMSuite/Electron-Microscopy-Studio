@@ -247,7 +247,7 @@ extension MacTEMAgentDoor {
             """
         private static let imageText = """
             Image room (an image: TEM, STEM, SEM; ImagoKit's measurements). The marks measure distances, angles and line profiles \
-            in the file's calibration; Particles finds bright or dark objects by a threshold and counts them.
+            in the file's calibration; Particles finds the objects that stand out from the noise and counts them.
 
             1. `select_room` room image, then `get_image_room`: the size and calibration (a length in nm needs a calibrated file; \
             an uncalibrated one measures in pixels), a stack's frame, the marks, an SEM file's rows, and the Particles settings.
@@ -255,10 +255,11 @@ extension MacTEMAgentDoor {
             3. Marks. `set_marks` add distance, angle or profile with points in image pixels (x right, y down, a pixel's centre at \
             whole numbers). Each mark's value is the Measure section's text. `get_profile` gives a profile's samples; width averages \
             across the line. A lattice spacing is better measured over several periods and divided.
-            4. Particles. `set_particles` polarity bright or dark, then a threshold (manual, in the image's raw intensity, inside \
-            raw_range) or method otsu, sigma to smooth noise, minimum_area to drop specks, region to leave out a scale bar or a \
-            label. show true finds the objects; `get_image_room` then holds the counts, sizes and areal density, and `get_particles` \
-            the object table or its CSV. tint_mask shows the object side of the threshold on `get_image` while settings change.
+            4. Particles. `set_particles` show true finds what stands above the image's own noise, bright or dark; the result's side, \
+            above_noise and weaker_left_out say what was chosen. uneven_background levels a slope or shading. An image without noise (a \
+            simulation) needs a level: method otsu, or manual with a threshold in the raw intensity, inside raw_range. minimum_area drops \
+            specks, region leaves out a scale bar or a label. When the run is done `get_image_room` then holds the counts, sizes and areal density, and `get_particles` \
+            the object table or its CSV. tint_mask shows the pixels taken for objects on `get_image` while settings change.
             5. Several images. A Velox file opens every detector's image, a DPC image as its two parts: get_image_room's images names \
             them, `set_image_room` image shows one, and marks belong to the image they were drawn on. images_not_read says what the file \
             holds beside them.

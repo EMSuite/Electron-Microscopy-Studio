@@ -210,10 +210,13 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         let range = try XCTUnwrap(item.presentation.canvas?.rawRange)
         let otsu = try await call("set_particles", ["method": "otsu", "threshold": 2500])
         XCTAssertTrue(otsu.refused, "Otsu chooses the level")
-        XCTAssertEqual(item.particles.settings.method, .manual, "a refused call changes nothing")
+        XCTAssertEqual(item.particles.settings.method, .automatic, "a refused call changes nothing")
+        let level = try await call("set_particles", ["method": "automatic", "threshold": 2500])
+        XCTAssertTrue(level.refused, "the automatic outlines take no level")
 
         let shown = try await call("set_particles", ["polarity": "bright", "threshold": 2500, "show": true])
         XCTAssertFalse(shown.refused, shown.text)
+        XCTAssertEqual(item.particles.settings.method, .manual, "a level alone asks for the manual method")
         XCTAssertEqual(item.particles.settings.thresholdFraction,
                        (2500 - Double(range.lowerBound)) / Double(range.upperBound - range.lowerBound), accuracy: 1e-9)
         await item.particles.settled()
@@ -365,13 +368,15 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertEqual(databar["left_out"] as? Bool, true)
 
         for (split, counted) in [(true, DatabarPicture.discs.count), (false, DatabarPicture.connectedObjects)] {
-            let shown = try await call("set_particles", ["split_touching": split, "centre_distance": 8, "leave_out_edge": true, "show": true])
+            let shown = try await call("set_particles", ["polarity": "bright", "method": "manual", "split_touching": split, "centre_distance": 8,
+                                                              "leave_out_edge": true, "show": true])
             XCTAssertFalse(shown.refused, shown.text)
             await item.particles.settled()
             let counts = try await call("get_image_room")
             let particles = try XCTUnwrap(try json(counts.text)["particles"] as? [String: Any])
             XCTAssertEqual(particles["split_touching"] as? Bool, split)
             XCTAssertEqual(particles["centre_distance"] as? Int, 8)
+            XCTAssertEqual(particles["split_at"] as? String, "centres", "a centre distance alone asks for the split by centres")
             XCTAssertEqual(particles["leave_out_edge"] as? Bool, true)
             let result = try XCTUnwrap(particles["result"] as? [String: Any])
             XCTAssertEqual(result["counted"] as? Int, counted)

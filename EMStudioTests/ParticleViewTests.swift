@@ -32,7 +32,7 @@ nonisolated final class ParticleViewTests: XCTestCase {
     /// pixel size; off the objects, or with no report, it is the pixel readout alone. Red under: the readout ignoring the report.
     func testTheReadoutNamesTheObjectUnderThePointer() throws {
         let image = Self.image()
-        let report = try ParticleCompute.analyse(pixels: image.pixels, width: image.width, height: image.height, settings: ParticleSettings())
+        let report = try ParticleCompute.analyse(pixels: image.pixels, width: image.width, height: image.height, settings: .byLevel)
         let scale = ParticleCompute.scale(of: image)
         let at = ImagePoint(x: 30, y: 30)
         let label = report.labels.labels[30 * image.width + 30]
@@ -50,7 +50,7 @@ nonisolated final class ParticleViewTests: XCTestCase {
     /// An object on the edge says so, as the table's note does.
     func testTheReadoutMarksAnEdgeObject() throws {
         let image = Self.image()
-        let report = try ParticleCompute.analyse(pixels: image.pixels, width: image.width, height: image.height, settings: ParticleSettings())
+        let report = try ParticleCompute.analyse(pixels: image.pixels, width: image.width, height: image.height, settings: .byLevel)
         let text = try XCTUnwrap(ImageReadout.text(image, at: ImagePoint(x: 98, y: 42), particles: report, scale: ParticleCompute.scale(of: image)))
         XCTAssertTrue(text.hasSuffix(" nm (edge)"), text)
     }
