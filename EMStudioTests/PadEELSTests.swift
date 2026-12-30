@@ -58,6 +58,10 @@ nonisolated final class PadEELSTests: XCTestCase {
         for grip in frame.grips(windows) { XCTAssertEqual(frame.handle(at: grip.at, windows: windows), grip.handle) }
         let span = try XCTUnwrap(frame.span(windows.signal))
         XCTAssertEqual(frame.handle(at: CGPoint(x: (span.lowerBound + span.upperBound) / 2, y: frame.area.maxY - 10), windows: windows), .signalBody)
+        // Red under: a window end off screen taken hold of at the plot's border.
+        let inside = PadEELSSpectrumFrame(plot: plot, window: windows.signal.lowerBound + 5...windows.signal.lowerBound + 15, yZoom: 1, isLog: false, layers: [], size: CGSize(width: 900, height: 420))
+        XCTAssertTrue(inside.grips(windows).isEmpty)
+        XCTAssertNil(inside.handle(at: CGPoint(x: inside.area.minX + 2, y: inside.area.midY), windows: windows))
         XCTAssertNil(frame.handle(at: CGPoint(x: frame.area.midX, y: frame.area.maxY + 20), windows: windows), "the axis below is not a window")
 
         let core = try XCTUnwrap(plot.core), moved = windows.moved(.backgroundLower, by: 2, within: core.range)
@@ -69,6 +73,10 @@ nonisolated final class PadEELSTests: XCTestCase {
         XCTAssertFalse(session.hasEditedWindows, "the default again, not an edit equal to it")
         undo.redo()
         XCTAssertEqual(session.windows(for: edge), moved)
+        // Red under: a step that brings windows back after Start Over.
+        session.resetAllWindows()
+        undo.undo()
+        XCTAssertFalse(session.hasEditedWindows)
     }
 
     /// Red under: the tapped pixel left out, as while only a held key showed it.

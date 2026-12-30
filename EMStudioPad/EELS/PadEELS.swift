@@ -55,6 +55,8 @@ final class PadEELS {
             if !line.hasPrefix("Restored the work") { self?.notice = line }
         }
         eels.onWillReplace = { [weak self] in
+            // A number typed but not entered belongs to the file that leaves.
+            PendingEdits.commitAll()
             leaves?()
             self?.fileLeaves()
         }
@@ -226,33 +228,27 @@ final class PadEELS {
 
     // MARK: Windows, each change one step of the window's undo
 
-    struct EdgeWindowsNow: Equatable {
-        let edge: CoreLossEdge
-        let windows: EELSEdgeWindows
-    }
-
-    var windowsNow: [EdgeWindowsNow] { session.pickedEdges.map { EdgeWindowsNow(edge: $0, windows: session.windows(for: $0)) } }
-
     func changeWindows(_ name: UndoName, _ change: () -> Void) {
-        let before = windowsNow
+        let before = session.editedWindows
         change()
         recordWindows(name, from: before)
     }
 
     /// Records what changed since `before`; nothing where nothing did.
-    func recordWindows(_ name: UndoName, from before: [EdgeWindowsNow]) {
-        let after = windowsNow
+    func recordWindows(_ name: UndoName, from before: [String: EELSEdgeWindows]) {
+        let after = session.editedWindows
         guard before != after, let fileID else { return }
         register(name, file: fileID, from: after, to: before)
     }
 
-    private func register(_ name: UndoName, file: UUID, from: [EdgeWindowsNow], to: [EdgeWindowsNow]) {
+    /// Only edited windows are kept in a step: a default is made anew, since it depends on the edges picked beside it.
+    private func register(_ name: UndoName, file: UUID, from: [String: EELSEdgeWindows], to: [String: EELSEdgeWindows]) {
         guard let undoManager else { return }
         undoManager.registerUndo(withTarget: self) { room in
             MainActor.assumeIsolated {
-                // Another file has other edges: its windows are not this step's.
-                guard room.fileID == file else { return }
-                for old in to where room.session.pickedEdges.contains(old.edge) { room.session.setWindows(old.windows, for: old.edge) }
+                // Not for another file, nor after Start Over took the windows back.
+                guard room.fileID == file, room.session.editedWindows == from else { return }
+                room.session.restoreWindows(to)
                 room.register(name, file: file, from: to, to: from)
                 room.comeForward()
             }

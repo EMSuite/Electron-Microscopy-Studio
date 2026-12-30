@@ -53,13 +53,12 @@ struct PadEELSRoom: View {
                 export.forget()
                 room.edgesChanged(from: old)
             }
-            .onChange(of: session.isComputing) { _, runs in
-                export.forget()
-                if !runs { room.showMapsOfStep() }
-            }
-            // The first composition shows its table; after that the tray stays as the person leaves it.
+            .onChange(of: session.isComputing) { export.forget() }
+            // The first composition shows its maps and its table; after that the tray stays as the person leaves it.
             .onChange(of: session.model != nil) { _, hasFit in
-                if hasFit, room.step == .fit { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
+                guard hasFit, room.step == .fit else { return }
+                room.showMapsOfStep()
+                withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) }
             }
     }
 
@@ -112,9 +111,9 @@ struct PadEELSRoom: View {
         let session = room.session
         if session.isComputing { return PadVerb("Stop", isQuiet: true) { room.appState.stopEELSRoom() } }
         guard !session.isOpening else { return nil }
-        if session.canRun, room.step == .thickness || session.fitBlocker == nil { return PadVerb("Run") { room.run() } }
+        if session.canRun, room.step == .thickness || session.fitBlockerBeforeDeconvolution == nil { return PadVerb("Run") { room.run() } }
         guard room.step != .thickness, session.fitState != .current else { return nil }
-        return PadVerb("Run", disabledReason: session.fitBlocker) { room.run() }
+        return PadVerb("Run", disabledReason: session.fitBlockerBeforeDeconvolution) { room.run() }
     }
 }
 

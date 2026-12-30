@@ -102,7 +102,7 @@ extension PadEELS {
     private var unfitted: PadSentence {
         if session.pickedEdges.isEmpty { return PadSentence(.empty, "Choose the elements to quantify", detail: "They are under Edges.") }
         let edges = session.pickedEdges.map(EELSFitCompute.title).joined(separator: ", ")
-        if let blocker = session.fitBlocker { return PadSentence(.check, edges, detail: blocker) }
+        if let blocker = session.fitBlockerBeforeDeconvolution { return PadSentence(.check, edges, detail: blocker) }
         return PadSentence(.empty, "\(edges) picked", detail: "Run fits them.")
     }
 

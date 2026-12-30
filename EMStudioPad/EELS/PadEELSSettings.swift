@@ -21,18 +21,22 @@ struct PadEELSSettings: View {
         case .thickness:
             EELSMapsSection(session: session, state: room.state)
             EELSProcessingSection(session: session)
-            if session.workingCoreLoss == nil { file }
+            if session.workingCoreLoss == nil {
+                file
+                info
+            }
         case .edges:
             EELSEdgesSection(session: session) { room.changeWindows(.change(.windows)) { session.resetAllWindows() } }
-            if let edge = room.chosenEdge { PadEELSWindowsSection(room: room, edge: edge) }
             file
+            if let edge = room.chosenEdge { PadEELSWindowsSection(room: room, edge: edge) }
+            info
         case .fit:
             EELSMapsSection(session: session, state: room.state)
             EELSFittingSection(session: session)
         }
     }
 
-    @ViewBuilder private var file: some View {
+    private var file: some View {
         InspectorSection("File") {
             InspectorActionRow {
                 Button("Start Over\u{2026}") { room.appState.requestStartOver() }
@@ -42,8 +46,9 @@ struct PadEELSSettings: View {
                     .accessibilityIdentifier("pad.eels.close")
             }
         }
-        EELSRoomInfo().environment(room.appState)
     }
+
+    private var info: some View { EELSRoomInfo().environment(room.appState) }
 }
 
 /// The windows of the edge in hand as numbers, for an energy a finger does not hit.

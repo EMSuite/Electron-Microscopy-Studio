@@ -25,7 +25,9 @@ struct PadEELSSpectrum: View {
         VStack(spacing: 0) {
             PadEELSSpectrumHeader(room: room)
             if let plot = session.plot {
+                // By file: a drag that is under way when the next file lands ends with the old one.
                 PadEELSSpectrumPlot(room: room, plot: plot, layers: layers)
+                    .id(room.fileID)
                     .overlay(alignment: .topLeading) {
                         SpectrumLayerLegend(layers: EELSLowerPane.legendLayers(layers))
                             .padding(.leading, EELSSpectrumLayout.legendLeading).padding(.top, EELSSpectrumLayout.legendInset)
@@ -68,7 +70,8 @@ struct PadEELSSpectrumFrame {
         self.size = size
     }
 
-    func x(_ energy: Double) -> CGFloat? { axis.x(forEnergy: energy).map { left + CGFloat($0) } }
+    /// Nil outside the energies shown: the axis would put it at the plot's end, where a finger would take hold of what is not there.
+    func x(_ energy: Double) -> CGFloat? { !window.contains(energy) ? nil : axis.x(forEnergy: energy).map { left + CGFloat($0) } }
     func energy(at x: CGFloat) -> Double? { axis.energy(atX: Double(x - left)) }
     /// A finger that has left the plot stays at its edge.
     func draggedEnergy(at x: CGFloat) -> Double? {
@@ -120,7 +123,7 @@ private struct PadEELSSpectrumPlot: View {
 
     /// What the finger on the plot does, with what it began at.
     private enum Hold {
-        case window(CoreLossEdge, EELSEdgeWindows.Handle, start: EELSEdgeWindows, energy: Double, before: [PadEELS.EdgeWindowsNow])
+        case window(CoreLossEdge, EELSEdgeWindows.Handle, start: EELSEdgeWindows, energy: Double, before: [String: EELSEdgeWindows])
         case cursor
         case pan(ClosedRange<Double>), energyAxis(ClosedRange<Double>), countsAxis(Double)
         /// The first of two fingers: the pinch has the spectrum, to the end of this drag.
@@ -136,7 +139,9 @@ private struct PadEELSSpectrumPlot: View {
 
     var body: some View {
         let session = room.session, state = room.state
-        let isLog = state.spectrumIsLog, chosen = room.chosenEdge, references = session.references
+        let isLog = state.spectrumIsLog, references = session.references
+        // Only where windows are set: beside a result a finger that pans would move one and leave the fit behind.
+        let chosen = room.step == .edges ? room.chosenEdge : nil
         let refusals = Dictionary(session.refusals.map { (EELSFitCompute.id($0.edge), $0.reason) }, uniquingKeysWith: { first, _ in first })
         let items = plot.core == nil ? [] : session.pickedEdges.map { EELSWindowItem(edge: $0, windows: session.windows(for: $0), refusal: refusals[EELSFitCompute.id($0)]) }
         let backgrounds = items.map { item -> [Double]? in
@@ -165,7 +170,12 @@ private struct PadEELSSpectrumPlot: View {
                 room.energyCursor = frame.area.contains(tap.location) ? frame.energy(at: tap.location.x).map { EELSOneAxis.snappedOnset($0, among: plot.edges.map(\.onsetEV)) ?? $0 } : nil
             }))
             .onChange(of: isDragging) { _, dragging in if !dragging { letGo() } }
-            .onChange(of: isPinching) { _, pinching in if !pinching { pinchStart = nil } }
+            .onChange(of: isPinching) { _, pinching in 
+                guard !pinching else { return }
+                pinchStart = nil
+                // Without a drag of its own nothing else would let the spectrum go.
+                if !isDragging { hold = nil }
+            }
             .accessibilityElement()
             .accessibilityLabel("Spectrum of \(plot.regionName), \(isLog ? "log" : "linear") counts")
             .accessibilityValue(room.energyCursor.map { EELSSpectrumView.readout(at: $0, plot: plot) } ?? spoken)
@@ -194,7 +204,7 @@ private struct PadEELSSpectrumPlot: View {
                 hold = .nothing
                 let start = pinchStart ?? frame.window
                 if pinchStart == nil { pinchStart = start }
-                room.state.spectrumWindow = zoomed(start, factor: value.magnification, anchor: Double(value.startAnchor.x))
+                room.state.spectrumWindow = zoomed(start, factor: value.magnification, anchor: frame.anchor(value.startLocation.x))
             }
     }
 
@@ -224,7 +234,7 @@ private struct PadEELSSpectrumPlot: View {
         if pinchStart != nil { return .nothing }
         if let chosen, let energy = frame.draggedEnergy(at: start.x) {
             let windows = room.session.windows(for: chosen)
-            if let handle = frame.handle(at: start, windows: windows) { return .window(chosen, handle, start: windows, energy: energy, before: room.windowsNow) }
+            if let handle = frame.handle(at: start, windows: windows) { return .window(chosen, handle, start: windows, energy: energy, before: room.session.editedWindows) }
         }
         if let cursor = room.energyCursor, let x = frame.x(cursor), abs(x - start.x) <= PadEELSSpectrumFrame.reach, start.y <= frame.area.maxY { return .cursor }
         if start.y > frame.area.maxY { return .energyAxis(frame.window) }
@@ -249,7 +259,7 @@ private struct PadEELSGrips: View {
         ZStack(alignment: .topLeading) {
             name("Background", item.windows.background, .orange)
             name("\(EELSFitCompute.title(item.edge)) signal", item.windows.signal, .accentColor)
-            ForEach(frame.grips(item.windows), id: \.at.x) { grip in
+            ForEach(frame.grips(item.windows), id: \.handle) { grip in
                 Capsule().fill(.white)
                     .overlay { Capsule().strokeBorder(.black.opacity(0.35), lineWidth: 1) }
                     .overlay { Capsule().fill(.black.opacity(0.35)).frame(width: 2, height: 14) }

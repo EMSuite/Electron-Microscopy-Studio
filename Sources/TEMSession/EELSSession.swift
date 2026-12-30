@@ -430,7 +430,7 @@ package final class EELSSession {
     }
 
     /// Why Fit cannot run now, leaving out a deconvolution Run makes before it (Run does Deconvolve, then Fit).
-    private var fitBlockerBeforeDeconvolution: String? {
+    package var fitBlockerBeforeDeconvolution: String? {
         guard deconvolutionChoice.feedsTheFit, deconvolveState != .current else { return fitBlocker }
         guard hasImage else { return nil }
         if workingCoreLoss == nil { return "This file holds no core-loss spectrum image to fit." }
@@ -874,6 +874,12 @@ package final class EELSSession {
     /// Every edge's windows back to the kit's defaults (the Edges section's Reset Windows and the spectrum's menu).
     package func resetAllWindows() {
         editedWindows = [:]
+        fitRefusal = nil
+    }
+
+    /// The windows as an undo step found them: only the edited ones, so an edge at its defaults follows them when other edges are picked.
+    package func restoreWindows(_ edited: [String: EELSEdgeWindows]) {
+        editedWindows = edited
         fitRefusal = nil
     }
 

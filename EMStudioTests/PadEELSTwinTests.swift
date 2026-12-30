@@ -36,7 +36,8 @@ nonisolated final class PadEELSTwinTests: XCTestCase {
     }
 
     private func compare(_ pad: String, _ mac: String, _ name: String) throws {
-        let pads = pad.split(separator: "\n", omittingEmptySubsequences: false), macs = mac.split(separator: "\n", omittingEmptySubsequences: false)
+        // The export writes its methods record above the session's table, on the Mac too.
+        let pads = pad.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("# methods: ") }, macs = mac.split(separator: "\n", omittingEmptySubsequences: false)
         XCTAssertEqual(pads.count, macs.count, name)
         var numbers = 0, worst = 0.0, unequal: [String] = []
         for (mine, theirs) in zip(pads, macs) where mine != theirs {
