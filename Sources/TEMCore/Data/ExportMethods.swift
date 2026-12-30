@@ -430,8 +430,10 @@ package nonisolated enum ExportMethods {
             let typed = (method["densityGPerCm3"] as? Double).map { MethodsRecord.Quantity(name: "density", value: .number($0), units: "g/cm³") }
             settings.append(typed ?? MethodsRecord.Quantity(name: "density", value: .text("the weight mean of the pure elements' densities")))
         }
+        // exSpy is cited for its own background only; the smooth curve and the Al K-edge continuum are the kit's.
+        let isExSpys = method["background"] as? String == "wholeRangePolynomial6"
         let step = MethodsRecord.Step(name: "Quantification", method: "a whole-spectrum fit and the Cliff–Lorimer k-factor ratio method",
-                                      reference: MethodsRecord.Software(name: "exspy", version: "0.3.2"), settings: settings)
+                                      reference: isExSpys ? MethodsRecord.Software(name: "exspy", version: "0.3.2") : nil, settings: settings)
         return MethodsRecord(app: app, room: "eds", exportKind: exportKind, kits: kits, sources: [source], steps: method.isEmpty ? [] : [step],
                              drawn: [])
     }

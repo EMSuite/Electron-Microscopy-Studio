@@ -254,7 +254,9 @@ nonisolated final class ExportMethodsSEMTests: XCTestCase {
         // SpectroKit 0.18.1's default: exSpy's polynomial, over the fit's range, not the whole axis. The order and the range are said as
         // fitted, once: a typed order read "a sixth-order polynomial" beside "polynomial order 4" (#1375).
         let polynomial = json.replacingOccurrences(of: "empiricalWithAlEdge", with: "wholeRangePolynomial6")
-        let settings = ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: polynomial).steps[0].settings
+        let exSpys = ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: polynomial).steps[0]
+        XCTAssertEqual(exSpys.reference?.name, "exspy")
+        let settings = exSpys.settings
         XCTAssertEqual(settings[2], MethodsRecord.Quantity(name: "background", value: .text("a polynomial")))
         XCTAssertTrue(settings.contains(MethodsRecord.Quantity(name: "polynomial order", value: .number(6))))
         XCTAssertTrue(settings.contains { $0.name == "fit range" })
@@ -266,7 +268,9 @@ nonisolated final class ExportMethodsSEMTests: XCTestCase {
         XCTAssertEqual(said.filter { $0.name == "fit up to" }, [MethodsRecord.Quantity(name: "fit up to", value: .number(12), units: "keV")])
         // The kit's default since SpectroKit#176. Red before (#1487): the text printed the code name "flexible".
         let smooth = json.replacingOccurrences(of: "empiricalWithAlEdge", with: "flexible")
-        let named = ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: smooth).steps[0].settings
+        let kits = ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: smooth).steps[0]
+        XCTAssertNil(kits.reference, "the curve is the kit's own, not exSpy's")
+        let named = kits.settings
         XCTAssertEqual(named[2], MethodsRecord.Quantity(name: "background", value: .text("a smooth curve on Kramers' law")))
         XCTAssertFalse(named.contains { $0.name == "polynomial order" })
         XCTAssertTrue(named.contains(MethodsRecord.Quantity(name: "fit range",
