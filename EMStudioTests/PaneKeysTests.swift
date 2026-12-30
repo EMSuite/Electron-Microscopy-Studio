@@ -421,6 +421,57 @@ nonisolated final class PaneKeysTests: XCTestCase {
         XCTAssertFalse(keys().canCopy, "the mark is gone")
     }
 
+    /// In the Atom Columns step ⌫ and ⌘C are the selected column's, before a mark's, and Escape puts the tool down, then the selection (#1443).
+    /// Mutation: the mark deleted while a column is selected; Escape swallowed with nothing to put down.
+    @MainActor func testTheKeysActOnTheSelectedColumn() async throws {
+        let (measurements, mark) = markedImage()
+        let writer = Writer(), analysis = ColumnAnalysis(), image = PlantedColumns.image()
+        analysis.image = { image }
+        analysis.find()
+        await analysis.settled()
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        func keys(columns: Bool = true) -> ImageRoomKeys {
+            var keys = ImageRoomKeys(measurements: measurements, label: { _ in "12.43 nm" }, angleInProgress: false, cancelAngle: {}, writer: writer)
+            keys.undoManager = manager
+            keys.columns = columns ? ColumnKeys(analysis: analysis) : nil
+            return keys
+        }
+        measurements.selection = mark.id
+        XCTAssertTrue(keys().handle(.copy))
+        XCTAssertEqual(writer.written, ["12.43 nm"], "no column selected: the mark's")
+        XCTAssertFalse(keys().handle(.escape), "nothing to put down: Escape goes on")
+
+        let count = try XCTUnwrap(analysis.report).columns.count
+        analysis.select(3)
+        XCTAssertTrue(keys().handle(.copy))
+        let copied = try XCTUnwrap(writer.written.last).components(separatedBy: "\n")
+        XCTAssertEqual(copied.count, 2)
+        XCTAssertTrue(copied[0].hasPrefix("Column\tx (nm)"), copied[0])
+        XCTAssertTrue(copied[1].hasPrefix("3\t"), copied[1])
+        manager.beginUndoGrouping()
+        XCTAssertTrue(keys().handle(.delete))
+        await analysis.settled()
+        manager.endUndoGrouping()
+        XCTAssertEqual(analysis.report?.columns.count, count - 1)
+        XCTAssertNotNil(measurements.mark(mark.id), "the mark stays")
+        manager.undo()
+        await analysis.settled()
+        XCTAssertEqual(analysis.report?.columns.count, count)
+
+        analysis.select(5)
+        analysis.setTool(.add)
+        XCTAssertTrue(keys().handle(.escape))
+        XCTAssertEqual(analysis.tool, .select)
+        XCTAssertEqual(analysis.selected, 5, "the tool first")
+        XCTAssertTrue(keys().handle(.escape))
+        XCTAssertNil(analysis.selected)
+        analysis.select(5)
+        XCTAssertTrue(keys(columns: false).handle(.delete), "another step: the mark's again")
+        XCTAssertNil(measurements.mark(mark.id))
+        XCTAssertEqual(analysis.report?.columns.count, count)
+    }
+
     /// The room's arm and the VoiceOver twin's state, as `ImagePane` holds them, for the keys the room builds.
     @MainActor private final class TwinRoom {
         var arm: AngleArm?

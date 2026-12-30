@@ -104,7 +104,7 @@ struct ImagePane: View {
                 }
             }
             // The tools stand beside the picture, never on it (#1346). Their keys are the Image menu's, so the strip answers none.
-            .pictureTools(ImageRoomTools.Tool.allCases.map { $0.pictureTool }, selection: toolInHand, answersShortcuts: false)
+            .modifier(ImagePaneTools(measuring: toolInHand, columns: appState.columnsTakePresses ? item.columns : nil))
         }
         .padding(8)
         .clipped()
@@ -155,13 +155,17 @@ struct ImagePane: View {
                                         imageWidth: canvas.width, imageHeight: canvas.height)
             // While the Particles view shows its objects, the object under the pointer is named after the pixel.
             appState.imageRoomTools.readout = ImageReadout.text(image, at: geometry.imagePoint(atPanePoint: p),
-                                                                particles: item.particles.showsObjects ? item.particles.report : nil,
+                                                                particles: namedParticles,
                                                                 scale: ParticleCompute.scale(of: image))
         case .ended:
             lastHover = nil
             appState.imageRoomTools.readout = nil
         }
     }
+
+    /// The objects drawn on the picture, for the readout to name the one under the pointer. The Atom Columns step has marks of its own instead.
+    private var showsParticles: Bool { appState.imageRoomStep != .columns }
+    private var namedParticles: ParticleReport? { showsParticles && item.particles.showsObjects ? item.particles.report : nil }
 
     /// The zoom, once it is not 1× (control placement §6), on the pictures' plate.
     private var zoomBadge: some View {
@@ -176,13 +180,13 @@ struct ImagePane: View {
 
     /// The picture and the tool's kind of mark the cursor's points belong to.
     private var markCursorScope: MarkCursorScope {
-        MarkCursorScope(basis: markCursorBasis, kind: appState.imageRoomTools.tool.markKind)
+        MarkCursorScope(basis: markCursorBasis, kind: appState.measuringTool.markKind)
     }
 
     /// The cursor's pixel in the status line's words, as the pointer's readout names a pixel (`ImageReadout`).
     private var markCursorReadout: String? {
         let p = MarkCursor.resolved(markCursor.position, width: image.width, height: image.height)
-        return ImageReadout.text(image, at: MarkCursor.imagePoint(p), particles: item.particles.showsObjects ? item.particles.report : nil,
+        return ImageReadout.text(image, at: MarkCursor.imagePoint(p), particles: namedParticles,
                                  scale: ParticleCompute.scale(of: image))
     }
 
@@ -243,8 +247,12 @@ struct ImagePane: View {
     /// The least pane width at which the shortened name and instruction still leave room for the size.
     private static let shortenedHeaderWidth: CGFloat = 360
 
-    private var toolLine: some View {
-        PictureToolLine(appState.imageRoomTools.tool.pictureTool)
+    @ViewBuilder private var toolLine: some View {
+        if appState.columnsTakePresses {
+            PictureToolLine(item.columns.tool.pictureTool())
+        } else {
+            PictureToolLine(appState.imageRoomTools.tool.pictureTool)
+        }
     }
 
     private var size: some View {
@@ -322,10 +330,12 @@ struct ImagePane: View {
             }
             .overlay {
                 // The Particles view's objects and mask tint, under the marks (same transform, no hit testing).
-                ParticleOverlay(analysis: item.particles,
-                                geometry: MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
-                                                                                        zoom: zp.drawZoom, offset: zp.effectiveOffset),
-                                                       imageWidth: canvas.width, imageHeight: canvas.height))
+                if showsParticles {
+                    ParticleOverlay(analysis: item.particles,
+                                    geometry: MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
+                                                                                            zoom: zp.drawZoom, offset: zp.effectiveOffset),
+                                                           imageWidth: canvas.width, imageHeight: canvas.height))
+                }
             }
             .overlay {
                 // A Simulation document's atom columns on its HRTEM image (#897), under the marks.
@@ -346,20 +356,34 @@ struct ImagePane: View {
                                            imageWidth: canvas.width, imageHeight: canvas.height),
                     measurements: item.measurements,
                     angleArm: cursor.armBinding,
-                    tool: appState.imageRoomTools.tool,
+                    tool: appState.measuringTool,
                     label: { [x = image.x, y = image.y] in MarkFormat.value($0, x: x, y: y) },
                     length: { [x = image.x, y = image.y] in MarkFormat.length($0, x: x, y: y) })
                 // With a measuring tool the overlay takes every press, so the pane's double-click reset (ZoomPan, a
                 // verbatim copy) never sees one: the same reset here (the 2026-10-13 drive).
                 .simultaneousGesture(TapGesture(count: 2).onEnded { resetZoom() },
-                                     isEnabled: appState.imageRoomTools.tool != .pan)
+                                     isEnabled: appState.measuringTool != .pan)
             }
             .overlay {
                 // The Particles region to analyse (#110): its outline, and above the marks the drag that draws it while Draw Region is on.
-                ParticleRegionOverlay(analysis: item.particles, takesDrag: appState.imageRoomStep == .particles,
-                                      geometry: MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
-                                                                                              zoom: zp.drawZoom, offset: zp.effectiveOffset),
-                                                             imageWidth: canvas.width, imageHeight: canvas.height))
+                if showsParticles {
+                    ParticleRegionOverlay(analysis: item.particles, takesDrag: appState.imageRoomStep == .particles,
+                                          geometry: MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
+                                                                                                  zoom: zp.drawZoom, offset: zp.effectiveOffset),
+                                                                 imageWidth: canvas.width, imageHeight: canvas.height))
+                }
+            }
+            .overlay {
+                // The Atom Columns step (#1443): its marks, and above the measurements the presses of its tools. While Set Scale waits for its
+                // line, that line's drag comes first.
+                if appState.imageRoomStep == .columns {
+                    ColumnOverlay(analysis: item.columns,
+                                  geometry: MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
+                                                                                          zoom: zp.drawZoom, offset: zp.effectiveOffset),
+                                                         imageWidth: canvas.width, imageHeight: canvas.height),
+                                  generation: canvas.contentVersion)
+                        .allowsHitTesting(appState.columnsTakePresses)
+                }
             }
             .overlay {
                 // The Edit section's Crop: the drag that draws the rectangle and its outline, above the marks (#1382).
@@ -372,7 +396,7 @@ struct ImagePane: View {
             }
             .overlay {
                 // The cursor, for the eyes, once a key or an action has moved it (and a point it holds), while a tool is chosen.
-                if appState.imageRoomTools.tool.markKind != nil, markCursor.shown || markCursor.first != nil {
+                if appState.measuringTool.markKind != nil, markCursor.shown || markCursor.first != nil {
                     let geometry = MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
                                                                                  zoom: zp.drawZoom, offset: zp.effectiveOffset),
                                                 imageWidth: canvas.width, imageHeight: canvas.height)
@@ -387,7 +411,7 @@ struct ImagePane: View {
             // The gestures' VoiceOver twin while a measuring tool is chosen: named actions on an element of their own at the cursor,
             // which takes no hits and draws nothing.
             .modifier(MarkCursorAccessibility(
-                session: item.session, measurements: item.measurements, kind: appState.imageRoomTools.tool.markKind, basis: markCursorBasis,
+                session: item.session, measurements: item.measurements, kind: appState.measuringTool.markKind, basis: markCursorBasis,
                 geometry: MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
                                                                         zoom: zp.drawZoom, offset: zp.effectiveOffset),
                                        imageWidth: canvas.width, imageHeight: canvas.height),
@@ -410,7 +434,10 @@ struct ImagePane: View {
                     .opacity(item.presentation.showsScaleBar ? 1 : 0)
                     .accessibilityHidden(!item.presentation.showsScaleBar)
             } trailing: {
-                zoomBadge
+                VStack(alignment: .trailing, spacing: 6) {
+                    if appState.imageRoomStep == .columns { ColumnColourKey(analysis: item.columns) }
+                    zoomBadge
+                }
             }
         }
         .frame(width: box.width, height: box.height)
@@ -420,7 +447,7 @@ struct ImagePane: View {
         // The pixel and its value under the pointer, as the status line reads them; else the picture's size. This pane is the readout's one writer.
         .modifier(ReadoutAccessibilityValue(readout: { appState.imageRoomTools.readout }, fallback: "\(image.width) by \(image.height) pixels"))
         // While a tool is chosen the hint also names the element whose actions set the points (the twin).
-        .accessibilityHint(MarkCursor.paneHint(ZoomPan.accessibilityHint, kind: appState.imageRoomTools.tool.markKind))
+        .accessibilityHint(MarkCursor.paneHint(ZoomPan.accessibilityHint, kind: appState.measuringTool.markKind))
         .zoomPanAccessibilityActions(zoomModel, box: box)
         // From the top of the pane: a bar or a table that opens under the picture takes the free space there and moves nothing (#1397).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)

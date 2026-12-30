@@ -96,6 +96,11 @@ struct ImageRoomSettings: View {
             if let item { ImageRoomParticlesSection(item: item, rawRange: appState.presentation.canvas?.rawRange) }
         case .particleDetails:
             if let item { ImageRoomParticleDetailsSection(analysis: item.particles) }
+        case .columns:
+            // The Atom Columns view: fitted columns, their distances and strain, over the image.
+            if let item, let shown = ColumnImage(item) { ImageRoomColumnsSection(analysis: item.columns, image: shown) }
+        case .columnDetails:
+            if let item { ImageRoomColumnDetailsSection(analysis: item.columns) }
         case .measure:
             ImageRoomMeasureSection(session: session, measurements: appState.measurements, item: item)
         case .lineage:

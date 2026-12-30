@@ -62,8 +62,8 @@ package nonisolated enum FigureExport {
     /// The figure of the image: its picture across the style's width, then the marks (when `options.marks`) and the scale bar
     /// (when `options.scaleBar`) as vectors. `barLeftOut` is true when the bar was asked for and the picture is too small for it
     /// (`barPlan`). Throws `ExportFile.Failure.tooLarge` above `ImageExport.maximumSide`, as the PNG does.
-    package static func scene(source: ExportSource, display: ImageExport.Display, marks: [ImageExport.Mark], options: ImageExport.Options,
-                              width: FigureStyle.Width) throws -> (scene: FigureScene, barLeftOut: Bool) {
+    package static func scene(source: ExportSource, display: ImageExport.Display, marks: [ImageExport.Mark], columns: ColumnFigure? = nil,
+                              options: ImageExport.Options, width: FigureStyle.Width) throws -> (scene: FigureScene, barLeftOut: Bool) {
         guard display.width <= ImageExport.maximumSide, display.height <= ImageExport.maximumSide else {
             throw ExportFile.Failure.tooLarge(width: display.width, height: display.height)
         }
@@ -73,12 +73,16 @@ package nonisolated enum FigureExport {
         let k = style.widthPoints / Double(display.width)
         let height = Double(display.height) * k
         var layers: [FigureLayer] = [.raster(raster, frame: FigureRect(x: 0, y: 0, width: style.widthPoints, height: height))]
+        if options.marks, let columns { layers += columnLayers(columns, pointsPerPixel: k, width: style.widthPoints, height: height) }
         let plan = options.scaleBar ? barPlan(source: source, display: display, pointsPerPixel: k, height: height, typeSize: style.typeSize) : nil
         if options.marks {
             layers += markLayers(marks, pointsPerPixel: k, picture: CGSize(width: style.widthPoints, height: height), typeSize: style.typeSize,
                                  bar: plan.map { barPlate($0, pointsPerPixel: k, height: height, typeSize: style.typeSize) })
         }
         if let plan { layers += barLayers(plan, pointsPerPixel: k, height: height, typeSize: style.typeSize) }
+        if options.marks, let columns {
+            layers += columnKeyLayers(columns, width: style.widthPoints, height: height, typeSize: style.typeSize)
+        }
         return (FigureScene(style: style, heightMM: height / FigureScene.pointsPerMillimetre, layers: layers), options.scaleBar && plan == nil)
     }
 
@@ -559,9 +563,9 @@ package nonisolated enum FigureExport {
 
     /// Scene, file and write, off the main actor (a 4096² picture is 48 MB of RGB).
     @concurrent package static func export(source: ExportSource, display: ImageExport.Display, marks: [ImageExport.Mark],
-                                           options: ImageExport.Options, width: FigureStyle.Width, format: Format,
+                                           columns: ColumnFigure? = nil, options: ImageExport.Options, width: FigureStyle.Width, format: Format,
                                            methods: MethodsRecord?, to url: URL) async throws -> (scene: FigureScene, barLeftOut: Bool) {
-        let made = try scene(source: source, display: display, marks: marks, options: options, width: width)
+        let made = try scene(source: source, display: display, marks: marks, columns: columns, options: options, width: width)
         let metadata = FigureMetadata(title: source.fileName, creator: source.software, methodsRecord: try methods?.json())
         try ExportFile.write(try data(made.scene, format: format, metadata: metadata), to: url)
         return made

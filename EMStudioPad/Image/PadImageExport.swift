@@ -1,7 +1,7 @@
 //
 //  PadImageExport.swift
-//  Role: the exports of the Image room: the picture as PNG, PDF or SVG with what the person wants drawn on it, the profile and all measurements as CSV,
-//        written by the Mac app's own export code.
+//  Role: the exports of the Image room: the picture as PNG, PDF or SVG with what the person wants drawn on it, the profile, all measurements and the
+//        atom columns as CSV, written by the Mac app's own export code.
 //
 
 import Foundation
@@ -35,14 +35,15 @@ final class PadPictureExport {
     @ObservationIgnored private var snapshot: ExportImageSnapshot?
     @ObservationIgnored private var isWanted = false
 
-    func choose(for item: OpenItem, export: PadExport) {
+    /// `showingColumns`: the Atom Columns step is in front, so its marks are part of the picture, and the measuring marks are not.
+    func choose(for item: OpenItem, showingColumns: Bool = false, export: PadExport) {
         guard let image = item.session.image, !export.isWriting else { return }
         export.forget()
         if let refusal = ExportSnapshot.refusal(width: image.width, height: image.height) {
             export.failure = ErrorDetail.text(refusal)
             return
         }
-        guard let snapshot = ExportSnapshot.imageSnapshot(of: item) else { return }
+        guard let snapshot = ExportSnapshot.imageSnapshot(of: item, showingColumns: showingColumns, drawsMarks: !showingColumns) else { return }
         self.snapshot = snapshot
         isWanted = false
         choices = PadPictureChoices(scaleBar: snapshot.defaults.scaleBar, marks: snapshot.defaults.marks, offersMarks: snapshot.defaults.offersMarks,
@@ -89,6 +90,12 @@ extension PadExport {
         guard let snapshot = ExportSnapshot.resultsSnapshot(of: item) else { return }
         let leavesOutNames = Self.leavesOutFileNames
         write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0, leaveOutFileNames: leavesOutNames); return nil }
+    }
+
+    func columns(_ table: ColumnTableFile, of item: OpenItem) {
+        guard let image = item.session.image,
+              let text = ExportSnapshot.columnsCSV(table, of: item, leaveOutFileNames: Self.leavesOutFileNames) else { return }
+        write(table.baseName(of: image.fileName), "csv") { try Data(text.utf8).write(to: $0, options: .atomic); return nil }
     }
 }
 

@@ -18,28 +18,62 @@ struct PadImagePicture: View {
     let context: PadPictureContext
 
     var body: some View {
-        let canvas = page.canvas, presentation = page.item.presentation
+        let canvas = page.canvas
         PictureCanvas(canvas, fit: context.fit, clear: context.clear, covered: context.covered, label: page.spoken, value: page.value) { geometry in
-            if let pixels = presentation.canvas {
-                PadCanvasPixels(pixels: pixels, colormap: presentation.colormap, window: presentation.displayFractions, gamma: Float(presentation.gamma), geometry: geometry)
-            }
+            PadPicturePixels(presentation: page.item.presentation, geometry: geometry)
             PadProfilePlaces(page: page, geometry: geometry)
         } actions: { mark in
             PadMarkButtons(page: page, mark: mark)
         }
-        .padPictureCorner(context) {
-            if presentation.showsScaleBar, let image = page.image {
-                let sampling = ImageScaleBar.sampling(image)
-                PadPictureScaleBar(perPixel: sampling.perPixel, unit: sampling.label, pixels: image.width, width: context.fit.width, zoom: canvas.zoom)
-                    .padding(.bottom, page.item.databarHeight(in: context.fit))
-            }
-        }
+        .padPictureCorner(context) { PadPictureScale(item: page.item, zoom: canvas.zoom, context: context) }
         .modifier(PadCanvasHandles(canvas: canvas, context: context))
         .onChange(of: canvas.selection) { page.select($1) }
         .onChange(of: page.measurements.marks, initial: true) { page.refresh() }
         #if DEBUG
         .playsCanvasSeries(on: canvas)
         #endif
+    }
+}
+
+/// The Atom Columns step's picture: the same pixels and scale bar, under the step's own marks and touches.
+struct PadImageColumnsPicture: View {
+    let page: PadImagePage
+    let context: PadPictureContext
+
+    var body: some View {
+        let presentation = page.item.presentation
+        PadColumnsPicture(page: page.columns, context: context, generation: presentation.canvas?.contentVersion ?? 0) { geometry in
+            PadPicturePixels(presentation: presentation, geometry: geometry)
+        }
+        .padPictureCorner(context) { PadPictureScale(item: page.item, zoom: page.columns.canvas.zoom, context: context) }
+        .modifier(PadCanvasHandles(canvas: page.columns.canvas, context: context))
+    }
+}
+
+/// The pixels as the item's display settings draw them.
+private struct PadPicturePixels: View {
+    let presentation: ImagePresentation
+    let geometry: CanvasGeometry
+
+    var body: some View {
+        if let pixels = presentation.canvas {
+            PadCanvasPixels(pixels: pixels, colormap: presentation.colormap, window: presentation.displayFractions, gamma: Float(presentation.gamma), geometry: geometry)
+        }
+    }
+}
+
+/// The scale bar, above the words of a databar.
+private struct PadPictureScale: View {
+    let item: OpenItem
+    let zoom: PaneZoomModel
+    let context: PadPictureContext
+
+    var body: some View {
+        if item.presentation.showsScaleBar, let image = item.session.image {
+            let sampling = ImageScaleBar.sampling(image)
+            PadPictureScaleBar(perPixel: sampling.perPixel, unit: sampling.label, pixels: image.width, width: context.fit.width, zoom: zoom)
+                .padding(.bottom, item.databarHeight(in: context.fit))
+        }
     }
 }
 

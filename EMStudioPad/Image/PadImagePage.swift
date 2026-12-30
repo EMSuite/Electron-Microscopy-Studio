@@ -42,6 +42,7 @@ final class PadImagePage: Identifiable {
     /// still wait when the undo of its width comes.
     @ObservationIgnored private var knownWidths: [ProfileWidth] = []
     @ObservationIgnored private var held: (size: CGSize, canvas: CanvasModel)?
+    @ObservationIgnored private var heldColumns: (size: CGSize, columns: PadColumns)?
     /// The kind the line in hand draws.
     @ObservationIgnored private var tool = PadImageTool.pan
     @ObservationIgnored private let zoom = PaneZoomModel()
@@ -51,7 +52,7 @@ final class PadImagePage: Identifiable {
     init(item: OpenItem, room: PadImages) {
         self.item = item
         self.room = room
-        widths.onOutcome = { page, _ in page.comeBack() }
+        widths.onOutcome = { page, _ in page.comeBack(to: .measure) }
     }
 
     private nonisolated struct ProfileWidth: Identifiable, Equatable {
@@ -92,6 +93,16 @@ final class PadImagePage: Identifiable {
         held = (size, canvas)
         show(on: canvas)
         return canvas
+    }
+
+    /// The Atom Columns step of the picture shown, at the same zoom; another one when the picture has changed its size.
+    var columns: PadColumns {
+        let size = self.size
+        if let heldColumns, heldColumns.size == size { return heldColumns.columns }
+        let columns = PadColumns(analysis: item.columns, width: Int(size.width), height: Int(size.height), zoom: zoom)
+        columns.undoManager = { [weak self] in self?.undoManager }
+        heldColumns = (size, columns)
+        return columns
     }
 
     private var size: CGSize { CGSize(width: item.presentation.canvas?.width ?? 1, height: item.presentation.canvas?.height ?? 1) }
@@ -143,25 +154,27 @@ final class PadImagePage: Identifiable {
         let marks = measurements.marks, scale = measurements.handScale
         refusal = nil
         body()
-        if measurements.marks != marks || measurements.handScale != scale { comeBackOnUndo() }
+        // A mark shows in the Measure step alone, a scale in all of them.
+        if measurements.marks != marks { comeBackOnUndo(to: .measure) } else if measurements.handScale != scale { comeBackOnUndo(to: nil) }
         refresh()
     }
 
     /// Joins the undo of the step just registered.
-    private func comeBackOnUndo() {
+    private func comeBackOnUndo(to step: PadImageStep?) {
         undoManager?.registerUndo(withTarget: self) { page in
             MainActor.assumeIsolated {
-                page.comeBack()
-                page.comeBackOnUndo()
+                page.comeBack(to: step)
+                page.comeBackOnUndo(to: step)
             }
         }
     }
 
-    private func comeBack(to step: PadImageStep = .measure) {
+    /// `step` nil: whichever is in front shows it.
+    private func comeBack(to step: PadImageStep?) {
         refusal = nil
         room?.show(id, asPattern: false)
         room?.comeForward()
-        room?.step = step
+        if let step { room?.step = step }
         refresh()
     }
 

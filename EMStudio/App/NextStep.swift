@@ -94,7 +94,7 @@ extension AppState {
         guard RoomPrimaryAction.current(self)?.title != nil else { return false }
         guard navigation.workspaceArea == .image else { return true }
         return switch imageRoomStep {
-        case .simulate, .particles: true
+        case .simulate, .particles, .columns: true
         case .measure: openItems.selected?.series != nil
         case .fft: false
         }
@@ -125,8 +125,13 @@ extension AppState {
     /// The last run of the room shown failed: its own words, until the next run or, for particles, another setting. The verb stays in the toolbar.
     private var failedStep: NextStep? {
         let failure: String? = switch navigation.workspaceArea {
-        case .image: imageRoomStep == .particles ? openItems.selected?.particles.failure
-            : imageRoomStep == .measure ? openItems.selected?.series?.failure : nil
+        case .image:
+            switch imageRoomStep {
+            case .particles: openItems.selected?.particles.failure
+            case .columns: openItems.selected?.columns.failure
+            case .measure: openItems.selected?.series?.failure
+            default: nil
+            }
         // Stopped by the person is no failure: the verb is what comes next.
         case .edx: edx.fitFailure == "Stopped." ? nil : edx.fitFailure
         case .diffraction: diffractionPart == .thickness ? thicknessFailure : nil
@@ -155,6 +160,20 @@ extension AppState {
     /// not: the objects' table says the sizes and the inspector the warning.
     var lineSaysParticleSizes: Bool {
         navigation.workspaceArea == .image && imagingStep == .particles && currentParticles != nil && nextStep != nil
+    }
+
+    /// The result the line above the picture says of the atom columns now; nil while it says something else.
+    var columnsLine: String? {
+        guard navigation.workspaceArea == .image, imagingStep == .columns, let step = nextStep,
+              // A sum's own warnings stand behind the columns' (`nextStep`): the line says the columns' result all the same.
+              step.text == currentColumns(locale: .autoupdatingCurrent)?.text else { return nil }
+        return step.text
+    }
+
+    /// The Atom Columns step's line; nil without columns of the settings now, or while they are found again.
+    private func currentColumns(locale: Locale) -> NextStep? {
+        guard let item = openItems.selected, let image = item.session.image else { return nil }
+        return ResultHeader.columns(item.columns, notes: image.notes, locale: locale)
     }
 
     /// The objects found at the settings now, none of them included; nil without a count, or while they are found again.
@@ -245,6 +264,7 @@ extension AppState {
                                 text: ResultHeader.particles(report.summary, scale: scale, locale: locale), subject: ResultHeader.covers(report),
                                 warnings: ResultHeader.particleWarnings(report, scale: scale, notes: image.notes))
             }
+            if imagingStep == .columns { return currentColumns(locale: locale) }
             guard let standing = imagingStanding(imagingStep), standing.isDone else { return nil }
             return .done("\(imagingStep.title): \(standing.line)")
         }

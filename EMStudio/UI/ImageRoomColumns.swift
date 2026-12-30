@@ -21,6 +21,14 @@ nonisolated struct ColumnImage: Equatable {
     let generation: Int
 }
 
+extension ColumnImage {
+    /// The image `item` shows; nil while it holds none.
+    @MainActor init?(_ item: OpenItem) {
+        guard let image = item.session.image, let canvas = item.presentation.canvas else { return nil }
+        self.init(width: image.width, height: image.height, scale: ColumnCompute.scale(of: image), generation: canvas.contentVersion)
+    }
+}
+
 /// Which view is on the picture and what it measures, then the search.
 struct ImageRoomColumnsSection: View {
     let analysis: ColumnAnalysis
@@ -32,7 +40,7 @@ struct ImageRoomColumnsSection: View {
             if analysis.report != nil, analysis.show == .distances { ColumnDistanceSection(analysis: analysis, scale: image.scale) }
             if analysis.report != nil, analysis.show == .strain { ColumnStrainSection(analysis: analysis, image: image) }
             ColumnFindSection(analysis: analysis, scale: image.scale)
-            if let id = analysis.selected, let column = analysis.report?.column(id), analysis.show == .columns, !analysis.showsPreview {
+            if let column = analysis.selectedColumn {
                 ColumnSelectedSection(analysis: analysis, column: column, scale: image.scale)
             }
         }

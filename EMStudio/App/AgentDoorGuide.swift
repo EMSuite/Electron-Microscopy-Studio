@@ -71,9 +71,9 @@ extension MacTEMAgentDoor {
             with the reason the room bar gives. `set_imaging_step` and `set_diffraction_part` show a step of those two workspaces; \
             `set_simulation_step` shows a step of a simulation (Crystal, Diffraction, HRTEM, CBED, STEM), in its own tab where it has one.
             4. Work the room. Topic eds for the EDS room, patterns for the EBSD Patterns room, indexing for the Indexing room, maps \
-            for the Maps room, eels for the EELS room, image for the Image room (marks and particles), fft for the FFT room, diffraction for the Diffraction room. The other rooms' controls are the person's for now: look at their result with the get tools and ask the person to set and \
+            for the Maps room, eels for the EELS room, image for the Image room (marks, particles and atom columns), fft for the FFT room, diffraction for the Diffraction room. The other rooms' controls are the person's for now: look at their result with the get tools and ask the person to set and \
             run them.
-            5. Run. `run_room` presses the shown room's toolbar verb (Quantify, Run, Process, Index, Segment, Simulate; in Imaging the step's: Show Objects, Find Spots; in Diffraction the part's: Calibrate, Index, Simulate, Measure), as ⌘R does; it is \
+            5. Run. `run_room` presses the shown room's toolbar verb (Quantify, Run, Process, Index, Segment, Simulate; in Imaging the step's: Show Objects, Find Columns, Find Spots; in Diffraction the part's: Calibrate, Index, Simulate, Measure), as ⌘R does; it is \
             refused with the button's own words while it cannot run. `stop_run` stops what runs, as ⌘. does.
 
             Ways of working the person expects:
@@ -247,7 +247,8 @@ extension MacTEMAgentDoor {
             """
         private static let imageText = """
             Image room (an image: TEM, STEM, SEM; ImagoKit's measurements). The marks measure distances, angles and line profiles \
-            in the file's calibration; Particles finds bright or dark objects by a threshold and counts them.
+            in the file's calibration; Particles finds bright or dark objects by a threshold and counts them; Atom Columns \
+            fits the columns of a high-resolution image and measures distances and strain between them.
 
             1. `select_room` room image, then `get_image_room`: the size and calibration (a length in nm needs a calibrated file; \
             an uncalibrated one measures in pixels), a stack's frame, the marks, an SEM file's rows, and the Particles settings.
@@ -269,8 +270,14 @@ extension MacTEMAgentDoor {
             the sum until leave_out names it.
             8. Edits. `edit_image` crops, turns, flips, bins or smooths a copy; the file stays as it is. Edit before drawing marks: an \
             edit that moves the picture is refused while marks are on it.
+            9. Atom columns. `set_imaging_step` columns, then `set_atom_columns` polarity (dark for a bright-field image) with find true; \
+            `get_atom_columns` says computing until it is there, then the count, how well positions repeat, and the directions the columns \
+            repeat in. show distances with distances and direction measures from row to row or along a row; show strain with a reference \
+            rectangle that is not strained, or whole_image. table gives a page of the columns, csv the file's text.
 
             What to check:
+            - Atom columns: `get_image` in the step draws them. A column missed or found twice says separation_px or weakest is off. One \
+            distance is good to its stated uncertainty only; a row's mean is better. Scan distortion is part of every distance and strain.
             - After a sum, compare `get_image` of the sum with one frame: details must be as sharp, and `get_series`' drift must be \
             smooth from frame to frame. A lone jump, or a warning about frames held loosely, says to look at those frames.
             - Look at the outlines on `get_image` after Show Objects: an object that is two touching particles, or noise counted as \

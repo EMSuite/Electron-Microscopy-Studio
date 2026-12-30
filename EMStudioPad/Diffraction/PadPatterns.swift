@@ -7,39 +7,11 @@
 import CoreGraphics
 import Foundation
 import ShellInspector
-import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
 
 extension PadImages {
-    /// Follows the work on every pattern. Particles and FFT are not kept on iPad yet, so their part is left out.
-    func keepPatterns() {
-        let followMarks = items.onFirstRead, leaveMarks = items.onClose
-        items.onFirstRead = { [weak self] item in
-            followMarks?(item)
-            guard let self, item.keepsWork else { return }
-            let restore: (ImageWork, WorkBlobs) -> Task<Void, Never>? = { [weak self, weak item] saved, _ in
-                guard let self, let item else { return nil }
-                // Work on a pattern was kept with the file: it is one, whatever is deleted from here on.
-                if saved.diffraction != nil, saidPattern[item.id] == nil { saidPattern[item.id] = true }
-                return item.restore(saved, in: items)
-            }
-            work.follow(.image(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent, section: item.workSection,
-                        read: { [weak item] in item?.patternWork }, complete: restore, restore: restore)
-        }
-        items.onClose = { [weak self] item in
-            self?.work.leave(.image(item.id))
-            leaveMarks?(item)
-        }
-        items.onStep = { [weak self] item, model, outcome in
-            guard let self, model == .diffraction else { return }
-            show(item.id, asPattern: true)
-            comeForward()
-            patterns[item.id]?.stepped(outcome)
-        }
-    }
-
     /// Whether the file is a diffraction pattern: as the person or the work kept with it said, else as the file says.
     func isPattern(_ item: OpenItem) -> Bool {
         if let said = saidPattern[item.id] { return said }
@@ -88,15 +60,6 @@ extension PadImages {
         work.flush(.image(item.id))
         return work.isKeeping(.image(item.id)) && work.isOnDisk(.image(item.id)) ? nil
             : "Its rings, spots, centre and scale could not be kept and are lost."
-    }
-}
-
-private extension OpenItem {
-    var patternWork: ImageWork? {
-        guard var kept = work, kept.diffraction != nil else { return nil }
-        kept.fft = nil
-        kept.particles = nil
-        return kept
     }
 }
 

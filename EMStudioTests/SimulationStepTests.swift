@@ -78,7 +78,7 @@ nonisolated final class SimulationStepTests: XCTestCase {
         XCTAssertEqual(state.navigation.workspaceArea, .image)
         XCTAssertEqual(state.sidebarRoute.wrappedValue, .simulationStep(.stem))
         XCTAssertTrue(state.windowTitle.hasPrefix("STEM of Si ["), state.windowTitle)
-        XCTAssertEqual(state.listedImagingSteps, [.measure, .particles, .fft])
+        XCTAssertEqual(state.listedImagingSteps, [.measure, .particles, .columns, .fft])
         XCTAssertFalse(simulation.stem.isRunning)
         XCTAssertNil(simulation.stem.scan)
         state.selectImagingStep(.measure)

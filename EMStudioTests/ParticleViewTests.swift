@@ -58,7 +58,8 @@ nonisolated final class ParticleViewTests: XCTestCase {
     /// The pane asks for the readout with the file's report only while its objects are shown. Red under: the pane's call left as before.
     func testThePaneReadsTheObjectsWhileTheyAreShown() throws {
         let pane = squeezed(try source("EMStudio/UI/ImagePane.swift"))
-        XCTAssertTrue(pane.contains("ImageReadout.text(image, at: geometry.imagePoint(atPanePoint: p), particles: item.particles.showsObjects ? item.particles.report : nil, scale: ParticleCompute.scale(of: image))"))
+        XCTAssertTrue(pane.contains("ImageReadout.text(image, at: geometry.imagePoint(atPanePoint: p), particles: namedParticles, scale: ParticleCompute.scale(of: image))"))
+        XCTAssertTrue(pane.contains("{ showsParticles && item.particles.showsObjects ? item.particles.report : nil }"))
     }
 
     // MARK: The table has one place

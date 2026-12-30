@@ -94,8 +94,11 @@ package final class ColumnAnalysis {
     @ObservationIgnored private var searching: ColumnSettings?
     /// What was last drawn, so that a view's body makes it once and not at each zoom.
     @ObservationIgnored private let drawn = Drawn()
-    /// The columns were found in an earlier session and are to be found again once the pixels are there.
-    @ObservationIgnored private var awaitsPixels = false
+    /// The settings of columns that are to be found again once the pixels are there: found in an earlier session, or under a search the pixels'
+    /// going stopped.
+    @ObservationIgnored private var awaited: ColumnSettings?
+    /// Grows when the start points, the reading of them under way or its failure are no longer of the image: whoever shows them asks anew.
+    package private(set) var previewDrops = 0
 
     package init() {}
 
@@ -139,7 +142,9 @@ package final class ColumnAnalysis {
     /// Where a control for it ends: as far as the image was read, or the distance set.
     package var largestSeparation: Int { max(preview?.reading.separations.last ?? 0, separation ?? 0, 10) }
     /// The weakest column in use, as a part of the brightest pixel.
-    package var weakest: Double { settings.weakest ?? preview?.search?.relativeThreshold ?? 0.02 }
+    package var weakest: Double {
+        settings.weakest ?? preview?.search?.relativeThreshold ?? (isCurrent ? report?.search.relativeThreshold : nil) ?? 0.02
+    }
 
     package func setSettings(_ edit: (inout ColumnSettings) -> Void) {
         var s = settings
@@ -197,7 +202,7 @@ package final class ColumnAnalysis {
         let edits = edits, earlier = preview
         failure = nil
         changeFailure = nil
-        awaitsPixels = false
+        awaited = nil
         searching = settings
         return run { try ColumnCompute.find(image, settings: settings, edits: edits, earlier: earlier) }
     }
@@ -226,7 +231,7 @@ package final class ColumnAnalysis {
     /// are there again.
     package func refresh() {
         if searching != nil { return }
-        if awaitsPixels { find(settings); return }
+        if let awaited { find(awaited); return }
         guard let report, report.edits != edits else {
             if isRunning { cancelRun() }
             return
@@ -296,17 +301,28 @@ package final class ColumnAnalysis {
     // MARK: Changes by hand
 
     /// The tool in hand, where the view shown has a use for it: Add among the columns, the reference in Strain.
-    package var tool: Tool {
-        switch toolInHand {
-        case .select: .select
-        case .add: report != nil && show == .columns && !showsPreview ? .add : .select
-        case .reference: report != nil && show == .strain ? .reference : .select
+    package var tool: Tool { refusal(of: toolInHand) == nil ? toolInHand : .select }
+
+    /// Why a tool has no use now; nil when it has.
+    package func refusal(of tool: Tool) -> String? {
+        switch tool {
+        case .select: nil
+        case .add: report == nil ? "Find Columns first." : show != .columns ? "Choose Columns under Show." : showsPreview ? "Find Columns again first." : nil
+        case .reference: report == nil ? "Find Columns first." : show != .strain ? "Choose Strain under Show." : nil
         }
     }
 
     package func setTool(_ new: Tool) { toolInHand = new }
 
-    package func select(_ id: Int?) { selected = id.flatMap { report?.column($0) == nil ? nil : $0 } }
+    package func select(_ id: Int?) {
+        selected = id.flatMap { report?.column($0) == nil ? nil : $0 }
+        if selected != nil { changeFailure = nil }
+    }
+
+    /// The column selected, while the view shown marks it: what the inspector tells of, and what Delete and Copy mean.
+    package var selectedColumn: FoundColumn? {
+        show == .columns && !showsPreview ? selected.flatMap { report?.column($0) } : nil
+    }
 
     /// The column nearest to a place in pixels, within `reach` pixels: what a tap selects.
     package func column(near x: Double, _ y: Double, within reach: Double) -> Int? {
@@ -388,7 +404,12 @@ package final class ColumnAnalysis {
 
     // MARK: What is shown
 
-    package func setShow(_ new: Show) { if new != show { toolInHand = .select }; show = new; updateView() }
+    package func setShow(_ new: Show) {
+        // A column that could not be added is a word about the columns: it does not stand where a distance is read.
+        if new != show { toolInHand = .select; changeFailure = nil }
+        show = new
+        updateView()
+    }
 
     package func setDistances(kind: ColumnDistances.Kind? = nil, direction new: Int? = nil) {
         if let kind { distanceKind = kind }
@@ -489,21 +510,43 @@ package final class ColumnAnalysis {
 
     // MARK: The file
 
+    /// Nothing here belongs to the picture shown: no columns, no change by hand, no run.
+    package var isUntouched: Bool {
+        report == nil && work == nil && preview == nil && previewTask == nil && failure == nil && !isComputing
+    }
+
     /// The image changed (another frame, another reading of the file, another scale): everything found belongs to the old one. The settings stay.
     package func reset() {
-        releasePixels()
+        clear()
         undo.forget()
+    }
+
+    private func clear() {
+        releasePixels()
         viewTask?.cancel(); viewGeneration += 1
-        report = nil; distances = nil; strain = nil; awaitsPixels = false
+        report = nil; distances = nil; strain = nil; awaited = nil
         failure = nil; changeFailure = nil; viewFailure = nil; selected = nil; edits = []; reference = nil; direction = 0; toolInHand = .select
         drawn.forget()
     }
 
+    /// Another scale on the same pixels: every length is in the old one, so what was found is found again, with the changes made by hand.
+    package func scaleChanged() {
+        guard let work else { return reset() }
+        // The work has the settings of the columns shown; one moved since stays moved.
+        let moved = settings
+        // The changes made by hand are places in pixels, which stay: so do their steps in the undo.
+        clear()
+        take(work)
+        setSettings { $0 = moved }
+    }
+
     /// The image's pixels go (the file is closed or put aside): what is being computed stops and lands nothing. What was found stays, and `refresh` goes on.
     package func releasePixels() {
+        // Also where a reading had failed: with another scale it may not.
+        previewDrops += 1
         previewTask?.cancel(); previewTask = nil; previewGeneration += 1
         dropAdds()
-        if searching != nil, report == nil { awaitsPixels = true }
+        if let searching, report == nil { awaited = searching }
         if isRunning { cancelRun() }
         preview = nil
     }
@@ -591,8 +634,11 @@ extension ColumnAnalysis {
     /// Nil while everything is as the step starts.
     package var work: ColumnWork? {
         var work = ColumnWork()
-        // With a setting moved since the search, those of the columns on screen: they are what comes back.
-        let start = ColumnSettings(), settings = report?.settings ?? settings
+        // With a setting moved since the search, those of the columns on screen, or of the ones on their way: they are what comes back.
+        // Read whatever the answer: whoever follows the work hears of a setting moved and of a search that ends without columns.
+        let start = ColumnSettings(), now = settings
+        _ = isRunning
+        let settings = report?.settings ?? searching ?? awaited ?? now
         /// A value only where it is not the usual one.
         func own<T: Equatable>(_ value: T, _ usual: T) -> T? { value == usual ? nil : value }
         work.polarity = own(settings.polarity, start.polarity)?.rawValue
@@ -606,7 +652,7 @@ extension ColumnAnalysis {
             case .remove(let x, let y): ColumnWork.Edit(change: "remove", x: x, y: y)
             }
         }
-        work.isFound = own(report != nil || searching != nil || awaitsPixels, false)
+        work.isFound = own(report != nil || searching != nil || awaited != nil, false)
         work.show = own(show, .columns)?.rawValue
         work.distances = own(distanceKind, .rowToRow)?.rawValue
         work.component = own(component, .eyy)?.rawValue
@@ -619,6 +665,14 @@ extension ColumnAnalysis {
     @discardableResult
     package func restore(_ work: ColumnWork) -> Task<Void, Never>? {
         reset()
+        return take(work)
+    }
+
+    /// The step as it was before anything was done in it; no undo brings the rest back.
+    package func startOver() { restore(ColumnWork()) }
+
+    @discardableResult
+    private func take(_ work: ColumnWork) -> Task<Void, Never>? {
         setSettings {
             $0 = ColumnSettings()
             $0.polarity = work.polarity.flatMap(ColumnSettings.Polarity.init) ?? $0.polarity
@@ -640,7 +694,7 @@ extension ColumnAnalysis {
         direction = max(0, work.direction ?? 0)
         reference = work.reference?.crop
         guard work.isFound == true else { return nil }
-        awaitsPixels = true
+        awaited = settings
         return find()
     }
 }

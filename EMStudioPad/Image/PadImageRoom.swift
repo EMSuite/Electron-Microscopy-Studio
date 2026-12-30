@@ -37,23 +37,26 @@ struct PadImageRoom: View {
         let page = room.page
         PadFrame(state: frame, document: document, steps: steps, step: $room.step, stage: stage, sentence: sentence, verb: verb,
                  undo: PadUndo(room.undo)) { context in
-            if let fft { PadFFTPicture(page: fft, context: context).id(fft.item.id) } else if let page { PadImagePicture(page: page, context: context).id(page.id) }
+            if let fft {
+                PadFFTPicture(page: fft, context: context).id(fft.item.id)
+            } else if let page {
+                if room.step == .columns {
+                    PadImageColumnsPicture(page: page, context: context).id(page.id)
+                } else {
+                    PadImagePicture(page: page, context: context).id(page.id)
+                }
+            }
+        } colourKey: {
+            if let page, room.step == .columns { PadColumnsKey(page: page.columns) }
         } results: {
-            if let fft { PadFFTSpots(page: fft) } else if let page { PadMeasurements(page: page) }
+            if let fft { PadFFTSpots(page: fft) } else if let page { PadImageResults(page: page, step: room.step) }
         } settings: {
             if let fft { PadFFTSettings(page: fft) } else { PadImageSettings(room: room, isTypingLength: $isTypingLength) }
         } export: {
             if let fft {
                 PadFFTExportMenu(page: fft, items: room.items, export: export)
             } else if let page {
-                Button("Picture\u{2026}", systemImage: "photo") { pictureExport.choose(for: page.item, export: export) }
-                    .accessibilityIdentifier("pad.image.export.picture")
-                Button("Profile (CSV)\u{2026}", systemImage: "chart.xyaxis.line") { export.profile(of: page.item) }
-                    .accessibilityIdentifier("pad.image.export.profile")
-                    .disabled(ExportSnapshot.selectedProfile(in: page.measurements) == nil)
-                Button("All Measurements (CSV)\u{2026}", systemImage: "tablecells") { export.measurements(of: page.item) }
-                    .disabled(page.measurements.marks.isEmpty)
-                    .accessibilityIdentifier("pad.image.export.measurements")
+                PadImageExportMenu(page: page, step: room.step, pictureExport: pictureExport, export: export)
             }
         }
         // The first profile of an image shows its values at once; after that the tray stays as the person leaves it.
@@ -69,6 +72,7 @@ struct PadImageRoom: View {
         .onChange(of: page?.measurements.marks) { forget() }
         .onChange(of: room.tool) { forget() }
         .onChange(of: room.step) { forget() }
+        .onChange(of: page?.item.columns.isComputing) { forget() }
         .onChange(of: fft?.analysis.region) { forget() }
         .onChange(of: fft?.analysis.selection) { forget() }
         .onChange(of: fft?.tool) { forget() }
@@ -92,6 +96,9 @@ struct PadImageRoom: View {
     /// The image on screen in the FFT step; nil in the others.
     private var fft: PadFFTPage? { room.step == .fft ? room.page?.fft : nil }
 
+    /// The image on screen in the Atom Columns step; nil in the others.
+    private var columns: PadColumns? { room.step == .columns ? room.page?.columns : nil }
+
     private func forget() {
         room.failure = nil
         export.forget()
@@ -106,17 +113,18 @@ struct PadImageRoom: View {
     }
 
     private var steps: [PadStep<PadImageStep>] {
-        PadImageStep.allCases.map { PadStep(id: $0, title: $0.rawValue, disabledReason: $0 == .particles ? "Not on iPad yet." : nil) }
+        PadImageStep.allCases.map { PadStep(id: $0, title: $0.rawValue, disabledReason: $0.disabledReason) }
     }
 
-    /// The tools of both steps: the frame has one strip.
-    private enum Tool: Hashable { case image(PadImageTool), fft(PadFFTTool) }
+    /// The tools of every step: the frame has one strip.
+    private enum Tool: Hashable { case image(PadImageTool), fft(PadFFTTool), column(PadColumnTool) }
 
     private var tool: Binding<Tool> {
-        Binding(get: { fft.map { .fft($0.tool) } ?? .image(room.tool) }, set: { new in
+        Binding(get: { fft.map { .fft($0.tool) } ?? columns.map { .column($0.tool) } ?? .image(room.tool) }, set: { new in
             switch new {
             case .image(let tool): room.tool = tool
             case .fft(let tool): fft?.tool = tool
+            case .column(let tool): columns?.tool = tool
             }
         })
     }
@@ -127,6 +135,10 @@ struct PadImageRoom: View {
         if let page = room.page {
             let canvas = page.canvas
             panes = [PadPane(id: "image", name: "Image", size: canvas.image, zoom: canvas.zoom)]
+        }
+        if let columns {
+            return PadStage(panes: panes, tools: columns.tools.map { $0.pictureTool.with(id: .column($0)) }, tool: tool, hasColourKey: columns.hasSwitch,
+                            results: columns.results)
         }
         return PadStage(panes: panes, tools: panes.isEmpty ? [] : PadImageTool.allCases.map { $0.pictureTool.with(id: Tool.image($0)) }, tool: tool,
                         // Always the same height, with nothing measured too: another mark in hand must not move the picture under the finger.
@@ -151,6 +163,7 @@ struct PadImageRoom: View {
                                            hidesDatabar: page.item.databarCut != nil && !page.item.keepsDatabar)
             return PadSentence(.empty, "Set Scale", detail: hint)
         }
+        if let columns { return columns.sentence }
         if room.tool == .value, let reading = page.reading { return PadSentence(.result, reading) }
         if let mark = page.current {
             let value = MarkFormat.short(mark, x: image.x, y: image.y), pixels = MarkFormat.short(mark, x: nil, y: nil)
@@ -173,11 +186,62 @@ struct PadImageRoom: View {
 
     private var verb: PadVerb? {
         if let fft { return fft.verb }
-        guard room.scaleEntry != nil else { return nil }
+        guard room.scaleEntry != nil else { return columns?.verb }
         return PadVerb("Set Scale", disabledReason: room.typedScale == nil ? "It needs a line and its length." : nil) {
             // As Return and Cancel do: with its field gone first, the keyboard's room stays free and the new scale is behind it.
             isTypingLength = false
             room.applyScale()
+        }
+    }
+}
+
+/// The tray: the measurements, or the Atom Columns step's chart and table.
+private struct PadImageResults: View {
+    let page: PadImagePage
+    let step: PadImageStep
+
+    var body: some View {
+        if step != .columns {
+            PadMeasurements(page: page)
+        } else if let image = page.image {
+            PadColumnsResults(page: page.columns, scale: ColumnCompute.scale(of: image))
+        }
+    }
+}
+
+/// The Export menu: the picture as it is shown, and the numbers of the step in front.
+private struct PadImageExportMenu: View {
+    let page: PadImagePage
+    let step: PadImageStep
+    let pictureExport: PadPictureExport
+    let export: PadExport
+
+    var body: some View {
+        Button("Picture\u{2026}", systemImage: "photo") { pictureExport.choose(for: page.item, showingColumns: step == .columns, export: export) }
+            .accessibilityIdentifier("pad.image.export.picture")
+        if step == .columns {
+            ForEach(ColumnTableFile.allCases, id: \.self) { table in
+                Button(table.exportTitle, systemImage: "tablecells") { export.columns(table, of: page.item) }
+                    .accessibilityIdentifier("pad.columns.export.\(table.rawValue)")
+                    .disabled(table.blocker(page.item.columns) != nil)
+            }
+        } else {
+            Button("Profile (CSV)\u{2026}", systemImage: "chart.xyaxis.line") { export.profile(of: page.item) }
+                .accessibilityIdentifier("pad.image.export.profile")
+                .disabled(ExportSnapshot.selectedProfile(in: page.measurements) == nil)
+            Button("All Measurements (CSV)\u{2026}", systemImage: "tablecells") { export.measurements(of: page.item) }
+                .disabled(page.measurements.marks.isEmpty)
+                .accessibilityIdentifier("pad.image.export.measurements")
+        }
+    }
+}
+
+private extension ColumnTableFile {
+    var exportTitle: String {
+        switch self {
+        case .columns: "Atom Columns (CSV)\u{2026}"
+        case .distances: "Column Distances (CSV)\u{2026}"
+        case .strain: "Column Strain (CSV)\u{2026}"
         }
     }
 }

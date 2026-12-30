@@ -59,7 +59,7 @@ final class ExportImageChoices {
         }
         var help: String {
             switch self {
-            case .marks: "Draw this file's distances, angles and profiles on the image"
+            case .marks: "Draw the marks the picture shows: distances, angles, profiles and atom columns"
             case .spots: "Draw a ring and the number of each measured spot on the transform"
             case .labels: "Write the d of the rings and the hkl and d of the spots, where there is room; with the spot table, no d where the hkl finds the row"
             }
