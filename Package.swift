@@ -401,6 +401,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "SessionSidecarFileTests+Writing.swift",
             "SessionSidecarFileTests.swift",
             "SimulationSpecimenTests.swift",
+            "SimulationStepDocumentTests.swift",
             "SimulationStepsTests.swift",
             "SlabDrawingTests.swift",
             "SpectrumDisplayTests.swift",

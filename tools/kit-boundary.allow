@@ -15,6 +15,7 @@ EMStudioTests/PictureFromTheTopTests.swift	MetalKit	finds the picture's view (MT
 Sources/TEMSEM/MasterPattern/MasterPatternProjectionMetal.swift	Metal	SEM master pattern projection: the float32 GPU path of a numeric port that lives in TEMCore because the SEM program changes no kit; checked against the float64 CPU path
 Sources/TEMSEM/Indexing/DictionaryIndexingMetal.swift	Metal,MetalPerformanceShaders,+symbols	SEM dictionary indexing: the float32 GPU matrix product (MPSMatrixMultiplication, #624) of a numeric port that lives in TEMCore because the SEM program changes no kit; checked against the float64 CPU path
 Sources/TEMCore/Diffraction/CrystalPaneModel.swift	simd	the crystal pane hands ShellCrystal its cell and orientation as simd_double3x3: the type alone, no numerics (#790)
+Sources/TEMCore/Diffraction/ZoneAxisSettling.swift	simd	turns the crystal the last few degrees onto its nearest zone axis (one simd_quatd on the kit's orientation); the axis and the angle are the kit's
 EMStudio/UI/DiffractionCrystalPane.swift	simd	names the type of the orientation ShellCrystal hands back from a turn of the crystal (simd_double3x3): the type alone, no numerics
 
 # Simulation: the orientation matrix DiffractoKit hands over (simd_double3x3) and its columns; no numerics of the app's own.
@@ -22,3 +23,4 @@ Sources/TEMCore/Simulation/SimulationSpecimen.swift	simd	the slab's orientation 
 EMStudioTests/SimulationSpecimenTests.swift	simd	compares the slab's orientation columns with the pattern's (simd_length)
 Sources/TEMCore/Simulation/SlabDrawing.swift	simd	the crystal pane draws the slab in the crystal frame: the slab builder's rotation applied to its atoms for display, no science (#897)
 EMStudioTests/SlabDrawingTests.swift	simd	reads the slab's orientation columns to check the drawn slab's third axis is the zone axis (#897)
+EMStudioTests/SimulationStepDocumentTests.swift	simd	turns the start orientation by a known angle and compares directions (simd_quatd, simd_dot)

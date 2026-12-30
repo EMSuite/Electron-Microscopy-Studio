@@ -54,11 +54,16 @@ extension PadImages {
 
     /// What closing the file loses of a pattern, in words: it could not be written. Nil where all is kept. Asks the disk.
     func lostPattern(of item: OpenItem) -> String? {
-        guard item.diffraction.work != nil else { return nil }
+        guard item.work?.isOnPattern == true else { return nil }
         work.flush(.image(item.id))
         return work.isKeeping(.image(item.id)) && work.isOnDisk(.image(item.id)) ? nil
-            : "Its rings, spots, centre and scale could not be kept and are lost."
+            : "The work on this pattern could not be kept and is lost."
     }
+}
+
+extension ImageWork {
+    /// Whether any of it was done in the Diffraction room.
+    var isOnPattern: Bool { diffraction != nil || holder != nil || powder != nil }
 }
 
 /// The room of the open images: a pattern has its own screen.

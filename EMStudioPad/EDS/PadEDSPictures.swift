@@ -69,7 +69,7 @@ struct PadEDSSpectrum: View {
     }
 }
 
-private extension View {
+extension View {
     /// This view at `place` of a picture's view.
     func placed(at place: CGRect) -> some View {
         frame(width: max(0, place.width), height: max(0, place.height))

@@ -1,7 +1,7 @@
 //
 //  PadSimulationSettings.swift
-//  Role: the STEM step's settings on iPad, in inspector rows: the detector, the crystal, the beam, the vibrations, the contrast, the model in
-//        words, and Close. Every value is the shared document's; nothing here computes one.
+//  Role: the Simulation room's settings on iPad, in inspector rows, by step; the STEM step's own, and Close. The other steps' are in
+//        PadSimulationStepSettings.swift. Every value is the shared document's; nothing here computes one.
 //
 
 import ShellControls
@@ -17,12 +17,23 @@ struct PadSimulationSettings: View {
     let page: PadSimulationPage
 
     var body: some View {
+        switch page.step {
+        case .crystal: PadCrystalSettings(page: page)
+        case .diffraction: PadSpotSettings(page: page)
+        case .hrtem: PadHRTEMSettings(page: page)
+        case .cbed: PadCBEDSettings(page: page)
+        case .stem: stem
+        }
+        InspectorSection("Simulation") { PadCloseRow(simulations: simulations, page: page) }
+    }
+
+    @ViewBuilder private var stem: some View {
         InspectorSection("Detector") { PadDetectorRows(page: page) }
         InspectorSection(page.name) { PadSpecimenRows(page: page) }
         InspectorSection("Beam") { PadBeamRows(page: page) }
-        InspectorSection("Vibrations") { PadVibrationRows(page: page) }
+        InspectorSection("Vibrations") { PadVibrationRows(page: page, atRest: STEMImage.notQuantitative) }
         if page.hasImage { PadContrastSection(presentation: page.picture.presentation) }
-        InspectorSection("Model") { PadModelRows(simulations: simulations, page: page) }
+        InspectorSection("Model") { PadModelRows(page: page) }
     }
 }
 
@@ -49,19 +60,11 @@ private struct PadDetectorRows: View {
 
 private struct PadSpecimenRows: View {
     let page: PadSimulationPage
-    private static let axes = [SIMD3(0, 0, 1), SIMD3(0, 1, 1), SIMD3(1, 1, 1)]
 
     var body: some View {
-        SegmentedPicker(label: "Direction of view", items: Self.axes.map { ($0, .title(ZoneAxisText.text($0))) },
-                        selection: Binding(get: { page.item.diffraction.simulation.zoneAxis },
-                                           set: { page.setDirection($0) }))
-            .accessibilityIdentifier("pad.stem.direction")
-        InspectorRow("Thickness") {
-            PadNumber(title: "Thickness", value: page.item.multislice.thicknessNM, digits: 2, unit: "nm") { new in
-                if page.takes(new, in: SimulationSpecimen.thicknessRangeNM, "nm") { page.setSpecimen(.changeThickness) { $0.setThickness(nm: new) } }
-            }
-            .accessibilityIdentifier("pad.stem.thickness")
-        }
+        PadCrystalRow(page: page)
+        PadDirectionRow(page: page)
+        PadThicknessRow(page: page)
         if page.hasImage || page.field != nil {
             InspectorSwitchRow("Atom columns", isOn: Binding(get: { page.showsColumns || !page.hasImage }, set: { page.showsColumns = $0 }))
                 .disabled(!page.hasImage)
@@ -77,12 +80,7 @@ private struct PadBeamRows: View {
     let page: PadSimulationPage
 
     var body: some View {
-        InspectorRow("Voltage") {
-            PadNumber(title: "Voltage", value: page.item.diffraction.typedBeamKV, digits: 1, unit: "kV") { new in
-                if page.takes(new, in: 20...1000, "kV") { page.setLens(.changeVoltage) { $0.setVoltage(kV: new) } }
-            }
-            .accessibilityIdentifier("pad.stem.voltage")
-        }
+        PadVoltageRow(page: page)
         InspectorRow("Convergence angle") {
             PadNumber(title: "Convergence angle", value: page.stem.settings.semiangleMrad, digits: 2, unit: "mrad") { new in
                 if page.takes(new, in: STEMSettings.semiangleRangeMrad, "mrad") {
@@ -91,18 +89,15 @@ private struct PadBeamRows: View {
             }
             .accessibilityIdentifier("pad.stem.convergence")
         }
-        InspectorRow("Spherical aberration") {
-            PadNumber(title: "Spherical aberration", value: page.item.multislice.optics.csMM, digits: 3, unit: "mm", isSigned: true) { new in
-                if page.takes(new, in: -10...10, "mm") { page.setLens(.changeSphericalAberration) { $0.model.changeOptics { $0.csMM = new } } }
-            }
-            .accessibilityIdentifier("pad.stem.cs")
-        }
+        PadAberrationRow(page: page)
         InspectorNote(page.item.multislice.optics.csMM == 0 ? "A corrected lens, in focus." : "The focus follows the aberration (Scherzer).")
     }
 }
 
-private struct PadVibrationRows: View {
+struct PadVibrationRows: View {
     let page: PadSimulationPage
+    /// What an image of atoms at rest is good for.
+    let atRest: String
 
     var body: some View {
         let multislice = page.item.multislice
@@ -125,16 +120,14 @@ private struct PadVibrationRows: View {
             }
             InspectorNote("The image is the mean over this many frozen vibrations (configurations). Each atom moves by \(thermal.sigmaText()) along each axis.")
         } else {
-            InspectorNote(STEMImage.notQuantitative)
+            InspectorNote(atRest)
         }
     }
 }
 
-/// What the image is computed with, what a run costs, and Close.
+/// What the image is computed with, and what a run costs.
 private struct PadModelRows: View {
-    let simulations: PadSimulations
     let page: PadSimulationPage
-    @State private var isAsking = false
 
     var body: some View {
         if let scan = page.stem.scan, !scan.isEmpty {
@@ -146,20 +139,29 @@ private struct PadModelRows: View {
         }
         if let wrap = page.document.wrapSentence() { InspectorWarning(wrap) }
         InspectorNote("Multislice. Noise and electrons that lost energy are left out. The detector\u{2019}s picture is the mean brightness at each angle, drawn evenly round the beam.")
+    }
+}
+
+private struct PadCloseRow: View {
+    let simulations: PadSimulations
+    let page: PadSimulationPage
+    @State private var isAsking = false
+
+    var body: some View {
         InspectorActionRow {
-            Button("Close Simulation") { if page.stem.scan == nil { simulations.close(page) } else { isAsking = true } }
+            Button("Close Simulation") { if page.stem.scan == nil, !page.hasCBED, page.item.multislice.exitWaves?.thermal == nil { simulations.close(page) } else { isAsking = true } }
                 .accessibilityIdentifier("pad.simulation.close")
                 .confirmationDialog("Close \(page.name)?", isPresented: $isAsking, titleVisibility: .visible) {
                     Button("Close Simulation", role: .destructive) { simulations.close(page) }
                 } message: {
-                    Text("Its image is not kept yet. Export it first if you need it.")
+                    Text("Its pictures are not kept yet. Export them first if you need them.")
                 }
         }
     }
 }
 
 /// A number to type, with the pad that has a point, or the keys that have a minus too (a corrected microscope often has a negative aberration).
-private struct PadNumber: View {
+struct PadNumber: View {
     let title: String
     let value: Double?
     let digits: Int

@@ -128,7 +128,11 @@ nonisolated final class MaterialsProjectPhaseSearchTests: XCTestCase {
         let search = MaterialsProjectPhaseSearch()
         search.elementsText = "Al, Mg"
         await search.run(client: client(offline))?.value
+        #if os(macOS)
         XCTAssertEqual(search.state, .failed("this Mac is offline"))
+        #else
+        XCTAssertEqual(search.state, .failed("this iPad is offline"))
+        #endif
         XCTAssertTrue(search.candidates.isEmpty)
 
         let none = RecordedTransport(answer: Self.recorded)

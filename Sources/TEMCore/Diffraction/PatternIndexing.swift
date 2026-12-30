@@ -508,8 +508,9 @@ package nonisolated enum PatternIndexing {
     /// The Spots CSV: the file, the crystal and Index's line as `#` lines, then one line per row in the order given.
     /// `lineName` names the line: "index" for Index's answer, "simulation" for a Simulation document's settings.
     /// `centre` is the centre the rows were measured about (Index's, #1205), written as its own line when given.
+    /// `isDynamical` rows end with their intensity, % of the incident beam.
     package static func csv(rows: [SpotRow], fileName: String, line: String, lineName: String = "index",
-                            centre: (row: Double, column: Double)? = nil) -> String {
+                            centre: (row: Double, column: Double)? = nil, isDynamical: Bool = false) -> String {
         func g(_ v: Double?) -> String { v.map { String(format: "%.9g", $0) } ?? "" }
         var lines = [
             "# \(AppName.writer) diffraction spots",
@@ -517,12 +518,12 @@ package nonisolated enum PatternIndexing {
             "# \(lineName): \(CSVText.headerValue(line))",
         ]
         if let centre { lines.append("# centre: row \(g(centre.row)), column \(g(centre.column)) px (the centre these spots were measured about)") }
-        lines.append(csvColumns)
+        lines.append(csvColumns + (isDynamical ? ",dynamical_percent" : ""))
         for r in rows {
             // The hkl as plain signed integers ("1 -1 1"): a reader parses it without the overbar.
             let hkl = r.hkl.map { "\($0.h) \($0.k) \($0.l)" } ?? ""
             lines.append(["\(r.number)", hkl, g(r.radiusPx), g(r.radiusMM), g(r.q), g(r.d), g(r.dExpected), g(r.deltaPercent),
-                          CSVText.quoted(r.phase)].joined(separator: ","))
+                          CSVText.quoted(r.phase)].joined(separator: ",") + (isDynamical ? "," + g(r.dynamicalPercent) : ""))
         }
         return lines.joined(separator: "\n") + "\n"
     }

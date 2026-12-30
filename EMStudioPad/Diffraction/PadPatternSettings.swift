@@ -26,6 +26,15 @@ struct PadPatternSettings: View {
         InspectorSection("Ring") { PadRingRows(page: page) }
         InspectorSection("Centre") { PadCentreRows(page: page) }
         PadContrastSection(presentation: page.view.presentation)
+        PadPatternFileSection(room: room, page: page)
+    }
+}
+
+struct PadPatternFileSection: View {
+    let room: PadImages
+    let page: PadPatternPage
+
+    var body: some View {
         InspectorSection("File") {
             InspectorSwitchRow("Logarithmic", isOn: Bindable(page.view).useLog)
             PadFrameRow(room: room, item: page.item)

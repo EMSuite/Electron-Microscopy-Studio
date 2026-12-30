@@ -85,7 +85,7 @@ final class PadImages {
         work = WorkKeeping(store: workStore)
         // Work on a pattern was kept with the file: it is one, whatever is deleted from here on.
         work.keepWork(of: items) { [weak self] item, saved in
-            guard let self, saved.diffraction != nil, saidPattern[item.id] == nil else { return }
+            guard let self, saved.isOnPattern, saidPattern[item.id] == nil else { return }
             saidPattern[item.id] = true
         }
         items.onReadFailure = { [weak self] url, error in
@@ -97,15 +97,22 @@ final class PadImages {
         // The window has one undo for all its images and steps: what it changes comes on screen.
         items.onStep = { [weak self] item, model, outcome in
             guard let self else { return }
-            if model == .diffraction {
-                show(item.id, asPattern: true)
-                comeForward()
-                patterns[item.id]?.stepped(outcome)
-            } else if model == .columns, outcome.ran {
+            let patternStep: PadPatternStep?
+            switch model {
+            case .diffraction: patternStep = nil
+            case .holder: patternStep = .tiltPlan
+            case .powder: patternStep = .powder
+            case .columns:
+                guard outcome.ran else { return }
                 show(item.id, asPattern: false)
                 comeForward()
                 step = .columns
+                return
+            default: return
             }
+            show(item.id, asPattern: true)
+            comeForward()
+            patterns[item.id]?.stepped(outcome, in: patternStep)
         }
     }
 
