@@ -60,7 +60,7 @@ extension AppState {
         case .lens: .hrtem
         case .cbed: .cbed
         case .stem: .stem
-        case .particles, .fft, .diffraction, .holder, .precipitate, .powder: nil
+        case .particles, .columns, .fft, .diffraction, .holder, .precipitate, .powder: nil
         }
     }
 
