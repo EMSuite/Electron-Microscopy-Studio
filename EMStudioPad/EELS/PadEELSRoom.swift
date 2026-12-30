@@ -18,6 +18,7 @@ struct PadEELSRoom: View {
     let frame: PadFrameState
     let export: PadExport
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @State private var hasShownResults = false
 
     var body: some View {
         @Bindable var appState = room.appState
@@ -46,7 +47,11 @@ struct PadEELSRoom: View {
     private var forgetful: some View {
         let session = room.session
         return framed
-            .onChange(of: room.step) { forget() }
+            .onChange(of: room.step) {
+                forget()
+                showFirstResults()
+            }
+            .onChange(of: room.fileID) { hasShownResults = false }
             .onChange(of: room.state.tool) { forget() }
             .onChange(of: session.selectedPinID) { export.forget() }
             .onChange(of: session.pickedEdges.map(EELSFitCompute.id)) { old, _ in
@@ -54,12 +59,19 @@ struct PadEELSRoom: View {
                 room.edgesChanged(from: old)
             }
             .onChange(of: session.isComputing) { export.forget() }
-            // The first composition shows its maps and its table; after that the tray stays as the person leaves it.
+            // The first composition shows its maps.
             .onChange(of: session.model != nil) { _, hasFit in
                 guard hasFit, room.step == .fit else { return }
                 room.showMapsOfStep()
-                withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) }
+                showFirstResults()
             }
+    }
+
+    /// The first composition of a file opens its table, also one that came back with the kept work; after that the tray stays as the person leaves it.
+    private func showFirstResults() {
+        guard room.step == .fit, room.session.model != nil, !hasShownResults else { return }
+        hasShownResults = true
+        withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) }
     }
 
     private func forget() {

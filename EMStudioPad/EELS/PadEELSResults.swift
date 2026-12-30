@@ -15,6 +15,8 @@ import TEMSession
 
 struct PadEELSResults: View {
     let session: EELSSession
+    /// Grows with the text, so a number never runs into the next column; the table scrolls sideways where the tray is narrower.
+    @ScaledMetric(relativeTo: .body) private var leastWidth: CGFloat = 480
 
     var body: some View {
         let rows = session.resultRows, regions = session.pinRows.count
@@ -53,9 +55,9 @@ struct PadEELSResults: View {
     private func edges(_ rows: [EELSEdgeRow]) -> some View {
         ScrollView(.horizontal) {
             VStack(alignment: .leading, spacing: 0) {
-                PadTableColumns(first: 72) { Text("Edge"); Text("I"); Text("at%"); Text("wt%") }.padTableHeader()
+                PadTableColumns(first: 60) { Text("Edge"); Text("I"); Text("at%"); Text("wt%") }.padTableHeader()
                 ForEach(rows) { row in
-                    PadTableColumns(first: 72) {
+                    PadTableColumns(first: 60) {
                         Text(row.title).fontWeight(.semibold)
                         Text(EELSRoomFormat.intensityText(row))
                         Text(EELSRoomFormat.atomicText(row))
@@ -68,7 +70,7 @@ struct PadEELSResults: View {
                     .accessibilityIdentifier("pad.eels.row.\(row.id)")
                 }
             }
-            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in max(width, 560) }
+            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in max(width, leastWidth) }
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .accessibilityIdentifier("eels.results.table")
