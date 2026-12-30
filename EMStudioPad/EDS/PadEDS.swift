@@ -42,7 +42,7 @@ final class PadEDS {
     @ObservationIgnored private var openings = 0
     @ObservationIgnored private var arrival: AsyncStream<Arrival>.Continuation?
 
-    private enum Arrival { case bound, failed(any Error) }
+    private enum Arrival: Sendable { case bound, failed(any Error) }
 
     init(workStore: WorkStore? = .standard()) {
         appState = AppState(workStore: workStore)
@@ -94,7 +94,11 @@ final class PadEDS {
             await reading.value
             continuation.finish()
         }
-        let first = await arrivals.first { _ in true }
+        var first: Arrival?
+        for await arrival in arrivals {
+            first = arrival
+            break
+        }
         guard opening == openings else { throw CancellationError() }
         arrival = nil
         switch first {

@@ -83,6 +83,8 @@ nonisolated final class PadEDSTests: XCTestCase {
         await room.session.settled()
         XCTAssertEqual(room.step, .elements)
         room.quantify()
+        // It waits for a number still being typed to be taken over.
+        for _ in 0..<100 where room.step != .composition { try await Task.sleep(for: .milliseconds(10)) }
         await room.session.settled()
         XCTAssertEqual(room.step, .composition)
         XCTAssertNotNil(room.session.fit, room.session.fitFailure ?? "")

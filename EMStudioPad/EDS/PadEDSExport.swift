@@ -45,8 +45,8 @@ struct PadEDSExportMenu: View {
 }
 
 private extension RoomExport {
-    /// "Maps PDF…": the menu is called Export already.
-    var padTitle: String { title.hasPrefix("Export ") ? String(title.dropFirst("Export ".count)) : title }
+    /// "Maps PDF…": the menu is called Export already. The picture beside the PDF and the SVG says that it is a PNG.
+    var padTitle: String { self == .eds(.mapsPNG) ? "Maps PNG\u{2026}" : title.hasPrefix("Export ") ? String(title.dropFirst("Export ".count)) : title }
 }
 
 extension PadExport {
