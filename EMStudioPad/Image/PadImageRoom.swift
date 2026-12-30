@@ -69,7 +69,7 @@ struct PadImageRoom: View {
         .onChange(of: page?.measurements.marks) { forget() }
         .onChange(of: room.tool) { forget() }
         .onChange(of: room.step) { forget() }
-        .onChange(of: page?.item.columns.isComputing) { forget() }
+        .onChange(of: columns?.occasion) { forget() }
         .onChange(of: fft?.analysis.region) { forget() }
         .onChange(of: fft?.analysis.selection) { forget() }
         .onChange(of: fft?.tool) { forget() }

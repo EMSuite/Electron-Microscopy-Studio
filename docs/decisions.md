@@ -1366,9 +1366,8 @@ tables and files are one model (`ColumnAnalysis` in `TEMSession`, `TEMCore/Colum
 taken in this step has what the step shows, with its colour key; in every other step it is the image as before. An undo of a column deleted
 or added brings its file and the step in front.
 
-On iPad the work on an image is kept in the app from here on, as on the Mac (#1378): the columns, the box and the spots of the FFT step, the
-frame shown and the Databar switch. Closing
-an image asks when they could not be kept, and Start Over in the step's settings lets the columns go.
+On iPad the work on an image is kept in the app from here on, as on the Mac (#1378): the columns, the particles, the box and the spots of
+the FFT step, the frame shown and the Databar switch. Closing an image asks when they could not be kept, and Start Over in the step's settings lets the columns go.
 
 The uncertainty shown is how well positions repeat between neighbours, not the error the fit reports.
 

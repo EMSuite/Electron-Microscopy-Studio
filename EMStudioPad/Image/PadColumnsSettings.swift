@@ -82,6 +82,7 @@ private struct ColumnDirectionRow: View {
                     }
                 }
                 .labelsHidden()
+                .fixedSize()
                 .accessibilityIdentifier("pad.columns.direction")
             }
         }

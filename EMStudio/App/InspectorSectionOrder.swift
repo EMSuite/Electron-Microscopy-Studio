@@ -36,8 +36,8 @@ nonisolated enum ImageSections {
     static func order(_ kind: Kind) -> [Section] {
         switch kind {
         // A series' sum and an edited copy are of a recorded image, or of one made from it (#1382).
-        case .measured: return [.calibration, .images, .stack, .display, .series, .seriesDetails, .particles, .particleDetails, .measure, .edit,
-                                .editDetails, .lineage]
+        case .measured: return [.calibration, .images, .stack, .display, .series, .seriesDetails, .particles, .particleDetails, .columns,
+                                .columnDetails, .measure, .edit, .editDetails, .lineage]
         case .hrtem: return shared([.microscope, .hrtem, .thermalVibrations, .besideMeasured])
         case .stem: return shared([.stem])
         }

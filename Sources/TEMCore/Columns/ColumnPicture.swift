@@ -28,6 +28,13 @@ package nonisolated struct ColumnRange: Equatable, Sendable {
         let factor = [1, 1.5, 2, 3, 5, 7.5].first { $0 * power >= value * (1 - 1e-9) } ?? 10
         return factor * power
     }
+
+    /// `middle` to a hundredth of the reach's first digit: the ends read 0.255 and not 0.25501, and no colour moves by a shade.
+    package static func readable(middle: Double, reach: Double) -> Double {
+        guard middle.isFinite, reach.isFinite, reach > 0 else { return middle }
+        let perUnit = pow(10, 2 - floor(log10(reach)))
+        return (middle * perUnit).rounded() / perUnit
+    }
 }
 
 /// The marks of one view of the step. Made once for a result and drawn at any zoom.
@@ -92,7 +99,7 @@ package nonisolated final class ColumnPicture: Sendable {
         let scale = report.scale.perPixel, spacing = Self.spacing(report)
         // Two standard deviations: one odd distance does not take the colour from all others.
         let reach = ColumnRange.readable(max(2 * distances.deviation, 1e-3 * distances.mean) * scale)
-        let range = ColumnRange(middle: distances.mean * scale, reach: reach, unit: report.scale.unit)
+        let range = ColumnRange(middle: ColumnRange.readable(middle: distances.mean * scale, reach: reach), reach: reach, unit: report.scale.unit)
         let lines = distances.links.map { link in
             (value: link.length * scale, line: Self.shortened(from: Self.point(link.from), to: Self.point(link.to)))
         }

@@ -68,7 +68,7 @@ nonisolated final class ColumnPictureTests: XCTestCase {
         let picture = ColumnPicture(distances, in: report)
         let range = try XCTUnwrap(picture.range)
         XCTAssertEqual(range.unit, "nm")
-        XCTAssertEqual(range.middle, distances.mean * PlantedColumns.scale, accuracy: 1e-12)
+        XCTAssertEqual(range.middle, distances.mean * PlantedColumns.scale, accuracy: range.reach / 100, "to the digits a colour key has room for")
         XCTAssertGreaterThanOrEqual(range.reach, 2 * distances.deviation * PlantedColumns.scale * (1 - 1e-9))
         XCTAssertEqual(picture.groups.map(\.lines.count).reduce(0, +), distances.links.count)
         XCTAssertEqual(picture.groups.map(\.shade), picture.groups.map(\.shade).sorted())
@@ -129,6 +129,9 @@ nonisolated final class ColumnPictureTests: XCTestCase {
     func testTheEndsOfAScaleAreReadable() {
         let wanted: [(Double, Double)] = [(1, 1), (1.01, 1.5), (0.0031, 0.005), (2, 2), (7.6, 10), (0.03, 0.03), (55, 75), (0, 1), (.nan, 1)]
         for (value, end) in wanted { XCTAssertEqual(ColumnRange.readable(value), end, accuracy: 1e-9 * end, "\(value)") }
+        // Mutation: the mean as it comes, whose five digits do not fit the colour key.
+        XCTAssertEqual(ColumnRange.readable(middle: 0.275013, reach: 0.02), 0.275, accuracy: 1e-12)
+        XCTAssertEqual(ColumnRange.readable(middle: 22.1347, reach: 1.5), 22.13, accuracy: 1e-12)
     }
 
     func testTheCurveBeforeTheSearchShowsWhatIsChosen() throws {

@@ -180,6 +180,25 @@ final class PadColumns {
 
     // MARK: The bottom line
 
+    /// What the person did last: the bottom line's word on an export is over then.
+    var occasion: Occasion {
+        Occasion(settings: analysis.settings, show: analysis.show, kind: analysis.distanceKind, direction: analysis.direction, component: analysis.component,
+                 reference: analysis.reference, selected: analysis.selected, edits: analysis.edits, isComputing: analysis.isComputing, tool: tool)
+    }
+
+    struct Occasion: Equatable {
+        let settings: ColumnSettings
+        let show: ColumnAnalysis.Show
+        let kind: ColumnDistances.Kind
+        let direction: Int
+        let component: ColumnStrainMap.Component
+        let reference: PixelCrop?
+        let selected: Int?
+        let edits: [ColumnEdit]
+        let isComputing: Bool
+        let tool: PadColumnTool
+    }
+
     /// The step's verb; nil while its result is on screen and still that of the settings.
     var verb: PadVerb? {
         if analysis.isComputing { return PadVerb("Stop", isQuiet: true) { [analysis] in analysis.stop() } }
