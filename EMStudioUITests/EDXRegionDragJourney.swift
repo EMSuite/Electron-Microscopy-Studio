@@ -1,7 +1,7 @@
 //
 //  EDXRegionDragJourney.swift
 //  A UI journey draws a region in the EDS room with XCUITest's own drag (#634). On the demo spectrum image, with the Rectangle tool,
-//  a drag on the colour mix makes Region 1 in the Regions table: at XCUITest's default speed, slow with a hold at the end, and after a
+//  a drag on the colour mix makes Region 1: at XCUITest's default speed, slow with a hold at the end, and after a
 //  hover. Each way is its own test, so a run's failed names say which way stopped drawing.
 //
 //  THE CAUSE OF #634 (run by hand on GitHub's macos-26, ui.yml, 24 Nov 2026, runs 45346124492 and 45354261419): XCUITest's own drag
@@ -18,8 +18,8 @@ nonisolated final class EDXRegionDragJourney: Journey {
     private enum DragWay { case xcuiTest, xcuiTestSlow, xcuiTestAfterHover }
 
     @MainActor private func mixTile() -> XCUIElement { app.groups.matching(NSPredicate(format: "label BEGINSWITH 'Colour mix map'")).firstMatch }
-    /// The Regions table's row of the n-th region, present once a region is drawn.
-    @MainActor private func regionRow(_ n: Int) -> XCUIElement { element("edx.regionTable.Region \(n).pixels") }
+    /// The size of the one region drawn, under the maps. A single region that is selected has no row in the Regions table (EMSuiteUI#385).
+    @MainActor private func regionSize() -> XCUIElement { element("edx.region.size") }
 
     @MainActor private func note(_ name: String, _ text: String) {
         let a = XCTAttachment(string: text); a.name = name; a.lifetime = .keepAlways; add(a)
@@ -31,7 +31,7 @@ nonisolated final class EDXRegionDragJourney: Journey {
         waitFor("edx.tool.rectangle", timeout: 30).click()
     }
 
-    /// One way of dragging on a fresh launch: true when the Regions table gained Region 1.
+    /// One way of dragging on a fresh launch: true when the room shows a region's size.
     @MainActor private func drags(_ way: DragWay) throws -> Bool {
         try step("launch with the demo spectrum image, Rectangle tool") {
             launch(["--demo-spectrum-fixture"])
@@ -54,7 +54,7 @@ nonisolated final class EDXRegionDragJourney: Journey {
                 a.hover(); usleep(300_000)
                 a.click(forDuration: 0.3, thenDragTo: b, withVelocity: .slow, thenHoldForDuration: 0.5)
             }
-            drew = regionRow(1).waitForExistence(timeout: 8)
+            drew = regionSize().waitForExistence(timeout: 8)
             note("result", "\(way): \(drew ? "drew Region 1" : "drew nothing")")
         }
         return drew

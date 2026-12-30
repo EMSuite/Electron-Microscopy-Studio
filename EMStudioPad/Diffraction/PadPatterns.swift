@@ -57,12 +57,9 @@ extension PadImages {
     var pattern: PadPatternPage? {
         guard let item = items.selected, isPattern(item), let image = item.session.image else { return nil }
         if let page = patterns[item.id], page.size == CGSize(width: image.width, height: image.height) { return page }
-        // The databar's switch has changed the picture's size: the ring in hand starts again on it. The centre stays the one the rings and
-        // spots were measured about: at another size the analysis takes the picture's middle.
-        let centre = patterns[item.id] == nil ? nil : item.diffraction.centre
+        // The databar's switch has changed the picture's size: the ring in hand starts again on it.
         patterns[item.id]?.forgetSteps()
         let page = PadPatternPage(item: item, image: image, room: self)
-        if let centre, !item.diffraction.rings.isEmpty || !item.diffraction.spots.isEmpty { item.diffraction.setCentre(row: centre.row, column: centre.column) }
         patterns[item.id] = page
         return page
     }

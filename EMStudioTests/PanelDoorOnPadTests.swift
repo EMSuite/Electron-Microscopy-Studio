@@ -291,6 +291,7 @@ nonisolated final class PanelDoorOnPadTests: XCTestCase {
         XCTAssertGreaterThan(note.bounds.height, 40)
         XCTAssertTrue(window.bounds.contains(note.frame), "\(note.frame) in \(window.bounds)")
         XCTAssertGreaterThan(note.frame.minY, window.bounds.midY, "at the lower edge")
+        XCTAssertLessThanOrEqual(note.frame.maxY, window.bounds.maxY - 60 - 16, "over the frame's bottom line, not on it")
         XCTAssertFalse(note.isUserInteractionEnabled, "a touch goes to what is under it")
         XCTAssertGreaterThan(RefusalNote.duration(of: ExportPanels.stillWriting), .seconds(3.9))
     }

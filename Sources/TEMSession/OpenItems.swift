@@ -799,7 +799,10 @@ package final class OpenItem: Identifiable {
         let before = openedIdentity
         if let identity = opened.identity { openedIdentity = identity }
         let shift = cut.edge == .bottom ? 0 : (opened.keepsDatabar ? cut.rows : -cut.rows)
-        if let image = session.image { measurements.pictureChanged(from: before, to: opened.identity, shiftedBy: shift, on: image) }
+        if let image = session.image {
+            measurements.pictureChanged(from: before, to: opened.identity, shiftedBy: shift, on: image)
+            diffraction.pictureChanged(to: image, shiftedBy: shift)
+        }
         guard shift != 0 else { return }
         func moved(_ region: PixelCrop) -> PixelCrop {
             PixelCrop(row: region.row + shift, col: region.col, height: region.height, width: region.width)

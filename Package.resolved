@@ -16,7 +16,7 @@
       "location" : "https://github.com/EMSuite/EMSuiteUI",
       "state" : {
         "branch" : "integration",
-        "revision" : "33539f6f006e3bdc167b546386fd90956d7e6998"
+        "revision" : "5d927044a707f25ff914e69db5e6fc213f1dbc6f"
       }
     },
     {
@@ -52,7 +52,7 @@
       "location" : "https://github.com/EMSuite/SpectroKit",
       "state" : {
         "branch" : "integration",
-        "revision" : "0f6742ee4fc4979775d9b08e8522380be9c203db"
+        "revision" : "1c138ef8515227542b0b202c681e3dfc33dc3c01"
       }
     }
   ],

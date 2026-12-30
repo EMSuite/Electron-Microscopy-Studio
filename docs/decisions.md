@@ -1432,3 +1432,15 @@ beside the beam, and nobody can drag a circle onto a ring they do not see. A pat
 A simulation is no file yet, so `PadSimulations` keeps its own open items and pages, apart from the images'. Every setting is a step of the
 document's own recorders, the Mac's, and every number and picture comes from `STEMDocument`. What iPadOS asks of a long run (no locking, a stop
 in the background, memory given back) hangs on the room and not on its view: a run goes on while another room's file is on screen.
+
+## 2026-12-30 — The EDS room on iPad keeps the Mac's state and has three steps (#1302)
+
+**What.** `PadEDS` owns a Mac `AppState` of which only the EDS room is used, so elements, fit, kept work, SEM additions and exports are the Mac's own
+code. The steps are Elements (the spectrum alone), Maps and Composition; the settings show the sections of the step on screen. An opening ends when
+the spectra are there, and Auto ID goes on by itself. The room lists every extension the Mac's EDS room reads, Velox `.emd` and HyperSpy `.hspy`
+among them; a file goes to its room by its content, so an `.emd` with an image only opens as an image.
+
+**Why.** A second model for iPad would be a second place for the numbers to go wrong. Element maps, periodic table and method do not fit one
+narrow panel together.
+
+**What would reverse it.** The state of the other rooms, which comes along unused, costing noticeable memory or launch time on iPad.

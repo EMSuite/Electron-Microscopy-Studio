@@ -391,6 +391,9 @@ package nonisolated enum ExportMethods {
         let root = methodJSON.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
         var method = root["method"] as? [String: Any] ?? [:]
         if isAbsorptionApplied == false, method["absorptionCorrection"] != nil { method["absorptionCorrection"] = false }
+        // exSpy is cited, and an order given, for its polynomial only: the room keeps a typed order when another background is picked.
+        let isExSpys = method["background"] as? String == "wholeRangePolynomial6"
+        if !isExSpys { method["polynomialOrder"] = nil }
         // Each setting the method states, by its key: the name a paragraph uses and the units.
         let named: [(key: String, name: String, units: String?)] = [
             ("estimator", "estimator", nil), ("background", "background", nil), ("polynomialOrder", "polynomial order", nil),
@@ -414,11 +417,12 @@ package nonisolated enum ExportMethods {
             }
         }
         // What the kit fits where the method leaves it open (`QuantificationMethod`): exSpy's order, over 0.2 to 20 keV and not its whole axis.
-        if method["background"] as? String == "wholeRangePolynomial6" {
-            if method["polynomialOrder"] == nil { settings.append(MethodsRecord.Quantity(name: "polynomial order", value: .number(6))) }
+        if let background = method["background"] as? String, ["wholeRangePolynomial6", "flexible"].contains(background) {
+            let reach = background == "flexible" ? "95 % of the beam energy" : "the beam energy"
+            if isExSpys, method["polynomialOrder"] == nil { settings.append(MethodsRecord.Quantity(name: "polynomial order", value: .number(6))) }
             if method["fitToKeV"] == nil {
                 settings.append(MethodsRecord.Quantity(name: "fit range",
-                                                       value: .text("0.2 to 20 keV, or to the axis end or the beam energy where lower")))
+                                                       value: .text("0.2 to 20 keV, or to the axis end or \(reach) where lower")))
             }
         }
         if let thickness = method["thickness"] as? [String: Any], let nm = thickness["nanometres"] as? Double, nm.isFinite {
@@ -430,7 +434,7 @@ package nonisolated enum ExportMethods {
             settings.append(typed ?? MethodsRecord.Quantity(name: "density", value: .text("the weight mean of the pure elements' densities")))
         }
         let step = MethodsRecord.Step(name: "Quantification", method: "a whole-spectrum fit and the Cliff–Lorimer k-factor ratio method",
-                                      reference: MethodsRecord.Software(name: "exspy", version: "0.3.2"), settings: settings)
+                                      reference: isExSpys ? MethodsRecord.Software(name: "exspy", version: "0.3.2") : nil, settings: settings)
         return MethodsRecord(app: app, room: "eds", exportKind: exportKind, kits: kits, sources: [source], steps: method.isEmpty ? [] : [step],
                              drawn: [])
     }
@@ -440,6 +444,7 @@ package nonisolated enum ExportMethods {
         "leastSquares": "least squares", "poissonMaximumLikelihood": "Poisson maximum likelihood",
         "empiricalWithAlEdge": "an empirical continuum with the Al K-edge step",
         "wholeRangePolynomial6": "a polynomial",
+        "flexible": "a smooth curve on Kramers' law",
     ]
 
     /// A method value in words: its own ("leastSquares" as "least squares"), else a camel-case value split ("fitOnly" as "fit only").
