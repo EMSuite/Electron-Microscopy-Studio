@@ -79,6 +79,17 @@ nonisolated final class PadPatternTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(rows.last?.d), 4.0782 / 2, accuracy: 2.0391 * 0.002)
     }
 
+    /// Moves the centre the way the iPad did: one taken from a fitted ring is taken from the Mac's own fit of that ring, any other is typed.
+    @MainActor private func moveCentre(of analysis: DiffractionAnalysis, to centre: DiffractionCentre) throws {
+        guard centre != analysis.centre else { return }
+        guard centre.source == .ring else { return analysis.setCentre(row: centre.row, column: centre.column) }
+        let ring = try XCTUnwrap(analysis.rings.last { ring in
+            guard let fit = ring.fit?.fit else { return false }
+            return abs(fit.centerQX - centre.row) < 1e-6 && abs(fit.centerQY - centre.column) < 1e-6
+        }, "no ring the Mac fitted has the centre the iPad took from one")
+        analysis.useCentre(ofRing: ring.id)
+    }
+
     /// Opt-in (see above). Nothing the iPad measured is taken over: the Mac finds the beam, fits every ring between the same radii and every
     /// spot from the same touch, and writes the same table, every number to the last digit.
     @MainActor func testEveryPatternTheIPadWroteIsTheMacsOwn() async throws {
@@ -107,14 +118,14 @@ nonisolated final class PadPatternTests: XCTestCase {
             analysis.typedBeamKV = work.typedBeamKV
             analysis.pitchMM = work.pitchMM
             for ring in work.rings {
-                if let about = ring.centre, about.centre != analysis.centre { analysis.setCentre(row: about.row, column: about.column) }
+                if let about = ring.centre?.centre { try moveCentre(of: analysis, to: about) }
                 let family = ring.family.flatMap { name in analysis.standardFamilies().first { $0.name == name }?.family }
                 XCTAssertEqual(family == nil, ring.family == nil)
                 await analysis.fitRing(image: image, inner: ring.inner, outer: ring.outer, calibrateOn: family)?.value
                 XCTAssertNil(analysis.failure, pattern.lastPathComponent)
             }
             for spot in work.spots { analysis.addSpot(image: image, row: spot.clickRow, column: spot.clickColumn) }
-            if centre.source == .typed { analysis.setCentre(row: centre.row, column: centre.column) }
+            try moveCentre(of: analysis, to: centre.centre)
 
             let mac = analysis.exportText(image: image).components(separatedBy: "\n")
             // The methods record names the app's build and the time; the numbers are in the other lines.
