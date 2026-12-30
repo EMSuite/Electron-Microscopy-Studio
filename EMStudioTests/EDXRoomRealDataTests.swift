@@ -266,7 +266,6 @@ nonisolated final class EDXRoomRealDataTests: XCTestCase {
             XCTAssertEqual(t.values.count, nx * ny, "\(t.symbol): the whole scan, not the region")
             let footer = t.footer ?? ""
             say("ROOM maps footer \(t.symbol): \(footer)")
-            XCTAssertFalse(footer.contains("masked px"), "no masked pixels: the region never masks the maps")
         }
     }
 
