@@ -43,7 +43,12 @@ final class PadPatternPage: Identifiable {
     /// The other pattern the tilt axis is calibrated from.
     var tiltPartnerID: OpenItem.ID?
     /// The calculated peak picked in Powder.
-    private(set) var powderPeakID: PowderRow.ID?
+    var powderPeakID: PowderRow.ID? {
+        guard let pickedPeak, pickedPeak.setup == item.diffractionPowder.setup, pickedPeak.crystal == analysis.crystal else { return nil }
+        return pickedPeak.id
+    }
+    /// A peak is numbered within its pattern: with another setup or crystal the number is another peak's.
+    private var pickedPeak: (id: PowderRow.ID, setup: DiffractionPowder.Setup, crystal: DiffractionCrystal)?
     @ObservationIgnored private var hasOpenedPowder = false
     /// The Materials Project's candidates for Find Phases.
     @ObservationIgnored let phaseSearch = MaterialsProjectPhaseSearch()
@@ -188,12 +193,13 @@ final class PadPatternPage: Identifiable {
 
     func selectPowderPeak(_ id: PowderRow.ID?) {
         goOn()
-        powderPeakID = id
+        pickedPeak = id.map { ($0, item.diffractionPowder.setup, analysis.crystal) }
     }
 
     /// The Mac's section starts on X-rays. Here the step begins with the pattern's own rings, unless its powder pattern was set up before.
     private func openPowder() {
-        guard !hasOpenedPowder else { return }
+        // Not before the kept setup is back: one made here would stand in its way.
+        guard !hasOpenedPowder, room?.work.restoring.contains(.image(item.id)) != true else { return }
         hasOpenedPowder = true
         if item.diffractionPowder.work == nil { item.diffractionPowder.setKind(.rings) }
     }
@@ -222,7 +228,12 @@ final class PadPatternPage: Identifiable {
     /// The frames other than the one shown that rings or spots were measured on, counted from 1.
     var otherFrames: [Int] { Set(rows.compactMap { frames[$0.id] }).subtracting([item.frame]).map { $0 + 1 }.sorted() }
 
-    /// The rings and spots kept with the file are back: they were fitted again on the frame shown.
+    /// The work kept with the file is back: its rings and spots were fitted again on the frame shown.
+    func cameBack() {
+        noteFrames()
+        if step == .powder { openPowder() }
+    }
+
     func noteFrames() { noteFrames(on: item.frame) }
 
     func noteFrames(on frame: Int) {

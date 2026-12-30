@@ -34,8 +34,10 @@ extension PadPatternPage {
 
     /// The answer for the pattern as it is now: one for another centre, scale, voltage or crystal is none.
     var thicknessOutcome: Result<CBEDThickness.Measurement, CBEDThickness.Refusal>? {
+        // Read first: what it was measured for is not observed, so a view that stopped there would never hear of an answer.
+        let outcome = item.thickness.outcome
         guard case .success(let inputs) = item.thicknessInputs, item.thickness.isCurrent(inputs) else { return nil }
-        return item.thickness.outcome
+        return outcome
     }
 
     var thicknessMeasured: CBEDThickness.Measurement? { try? thicknessOutcome?.get() }
@@ -89,7 +91,7 @@ nonisolated enum PadThicknessWords {
         } else if !measured.isPoor {
             facts.append(("Thickness", nanometres(fit.thickness)))
         }
-        if let line = fit.fringeLine { facts.append(("From the fringe line", nanometres(line.thickness))) }
+        if measured.verdict == "found", let line = fit.fringeLine { facts.append(("From the fringe line", nanometres(line.thickness))) }
         return facts + [("Reflection", "\(measured.phase) \(ZoneAxisText.label(measured.discs.hkl))"),
                         ("Extinction distance", nanometres(fit.extinctionDistance)),
                         ("Its two-beam value", nanometres(fit.twoBeamExtinctionDistance)),
@@ -272,8 +274,13 @@ nonisolated enum PadThicknessExport {
         typealias Quantity = MethodsRecord.Quantity
         let step = MethodsRecord.Step(name: "Two-beam CBED thickness", method: measured.methodLine(),
                                       settings: [Quantity(name: "beam (V)", value: .number(measured.volts)), Quantity(name: "phase", value: .text(measured.phase))])
+        // Two that fit alike are both named: neither is the thickness.
+        let fit = measured.fit
+        let thickness = fit.secondCandidate.map {
+            [Quantity(name: "thickness, first candidate (nm)", value: .number(fit.thickness / 10)), Quantity(name: "thickness, second candidate (nm)", value: .number($0.thickness / 10))]
+        } ?? [Quantity(name: "thickness (nm)", value: .number(fit.thickness / 10))]
         return MethodsRecord(app: app, room: "diffraction", exportKind: "thickness-csv", kits: ExportMethods.kits, references: [], sources: [source], steps: [step],
-                             results: [Quantity(name: "thickness (nm)", value: .number(measured.fit.thickness / 10)), Quantity(name: "verdict", value: .text(measured.verdict))],
+                             results: thickness + [Quantity(name: "verdict", value: .text(measured.verdict))],
                              drawn: [])
     }
 }

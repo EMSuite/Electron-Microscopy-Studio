@@ -45,8 +45,10 @@ nonisolated struct PadPowderMatch {
         rings.filter { peak(for: $0, phase: row.phaseIndex)?.id == row.id }.min { abs($0.q - row.position) < abs($1.q - row.position) }
     }
 
-    /// The rings that say something about the phase.
-    var telling: [Ring] { rings.filter { !$0.isScale } }
+    /// The rings that say something about the phase: not the scale's, and not one past the last calculated peak.
+    var telling: [Ring] { rings.filter { !$0.isScale && $0.q <= table.settings.ringReach } }
+    /// The rings no peak was calculated for.
+    var beyond: [Ring] { rings.filter { !$0.isScale && $0.q > table.settings.ringReach } }
     func count(phase: Int) -> Int { telling.count { peak(for: $0, phase: phase) != nil } }
 }
 
@@ -95,7 +97,10 @@ extension PadPatternPage {
         guard table.settings.kind == .rings else { return PadSentence(.empty, headline.title, detail: headline.detail) }
         if calibration == nil { return PadSentence(.empty, "The pattern has no scale", detail: "Its rings are compared with the calculated ones once it has one.") }
         let telling = match.telling.count
+        let beyond = match.beyond.count
+        let past = beyond == 0 ? nil : "\(beyond) fitted \(beyond == 1 ? "ring lies" : "rings lie") past q max and \(beyond == 1 ? "is" : "are") not compared."
         guard telling > 0 else {
+            if let past { return PadSentence(.empty, headline.title, detail: past + " Raise q max.") }
             return PadSentence(.empty, headline.title, detail: match.rings.isEmpty ? "Fit rings in Calibrate to compare them with the calculated ones."
                 : "The one fitted ring set the scale. Fit another to compare the pattern with \(headline.title).")
         }
@@ -104,7 +109,7 @@ extension PadPatternPage {
         let others = table.phases.indices.dropFirst().map { "\(table.phases[$0].name): \(counted($0))." }
         let scale = match.rings.first(where: \.isScale).map { "Ring \($0.number) set the scale and is not counted." }
         return PadSentence(match.count(phase: 0) == telling ? .result : .check, title,
-                           detail: (others + [scale].compactMap(\.self)).joined(separator: " ").nonEmpty ?? headline.detail)
+                           detail: (others + [past, scale].compactMap(\.self)).joined(separator: " ").nonEmpty ?? headline.detail)
     }
 }
 

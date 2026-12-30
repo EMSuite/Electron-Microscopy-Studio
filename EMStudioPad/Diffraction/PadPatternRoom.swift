@@ -98,7 +98,7 @@ struct PadPatternRoom: View {
         }
         .onChange(of: page.item.frame) { forget() }
         .onChange(of: page.canvas.touch.isActive) { _, isActive in if isActive { forget() } }
-        .onChange(of: isComingBack, initial: true) { _, isComingBack in if !isComingBack { page.noteFrames() } }
+        .onChange(of: isComingBack, initial: true) { _, isComingBack in if !isComingBack { page.cameBack() } }
     }
 
     private func forget() {
@@ -229,7 +229,7 @@ struct PadPatternRoom: View {
     private func powderVerb(_ match: PadPowderMatch?) -> PadVerb? {
         guard let match, match.table.settings.kind == .rings else { return nil }
         if page.calibration == nil { return PadVerb("Calibrate") { page.step = .calibrate } }
-        return match.telling.isEmpty ? PadVerb("Fit Rings") { page.step = .calibrate } : nil
+        return match.telling.isEmpty && match.beyond.isEmpty ? PadVerb("Fit Rings") { page.step = .calibrate } : nil
     }
 
     private func thicknessVerb(_ settings: ScrollViewProxy) -> PadVerb? {

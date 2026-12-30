@@ -12,6 +12,7 @@ import DiffractoScattering
 import FormatoCore
 import Foundation
 import ImagoCore
+import Observation
 import TEMBase
 import TEMCore
 import TEMSession
@@ -113,7 +114,7 @@ extension PadPatternStepsTests {
         return page
     }
 
-    /// Red under: a need the step does not name, a thickness still shown for another scale, or a standard taken for a crystal with atoms.
+    /// Red under: a need the step does not name, a thickness still shown for another scale, an export left grey after it, or a standard taken for a crystal with atoms.
     @MainActor func testThicknessAsksMeasuresAndForgets() async throws {
         let image = try Self.twoBeam(), room = PadImages(workStore: nil), page = try await opened(image, in: room)
         page.step = .thickness
@@ -125,7 +126,10 @@ extension PadPatternStepsTests {
         XCTAssertEqual(page.thicknessNeed, .scale)
         page.setPixelSize(0.004)
         XCTAssertNil(page.thicknessNeed)
+        let isTold = expectation(description: "a view that read no answer hears of the first")
+        withObservationTracking { _ = page.thicknessMeasured } onChange: { isTold.fulfill() }
         await page.item.thickness.measure(page.item.thicknessInputs)
+        await fulfillment(of: [isTold], timeout: 1)
         let measured = try XCTUnwrap(page.thicknessMeasured)
         XCTAssertEqual(try XCTUnwrap(measured.thicknessNM), 250, accuracy: 7.5)
         let said = page.thicknessSentence
@@ -152,6 +156,8 @@ extension PadPatternStepsTests {
         XCTAssertEqual(match.count(phase: 0), 1)
         XCTAssertEqual(match.ring(on: second)?.number, 2)
         XCTAssertNil(match.peak(for: rings[2], phase: 0))
+        let far = PadPowderMatch(table: table, rings: rings + [ring(4, settings.ringReach + 0.1)])
+        XCTAssertEqual([far.telling.count, far.beyond.count], [2, 1], "no peak was calculated for a ring past q max")
         settings.kind = .xray
         XCTAssertTrue(PadPowderMatch(table: PowderTable.make(phases: [gold], settings: settings), rings: rings).rings.isEmpty)
     }
@@ -196,6 +202,10 @@ extension PadPatternStepsTests {
         XCTAssertEqual(page.powder.settings.ringReach, 2, "refused, not cut to 4")
         undo.undo()
         XCTAssertEqual(page.powder.settings.ringReach, 1.5)
+        page.selectPowderPeak("0:1")
+        XCTAssertEqual(page.powderPeakID, "0:1")
+        page.use(.preset(try XCTUnwrap(StandardCrystals.named("Al"))))
+        XCTAssertNil(page.powderPeakID, "the same number is another crystal's peak")
     }
 }
 #endif

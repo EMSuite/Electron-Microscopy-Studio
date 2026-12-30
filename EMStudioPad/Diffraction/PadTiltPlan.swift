@@ -64,6 +64,8 @@ extension PadPatternPage {
             $0.calibrate(analysis: analysis, other: other.diffraction, otherHolder: other.diffractionHolder,
                          otherName: other.session.image?.fileName ?? other.url.lastPathComponent)
         }
+        // Said until the person goes on: the holder keeps it until an axis is found.
+        if let why = holder.calibrationRefusal { refuse("The tilt axis was not calibrated", why) }
     }
 
     func setLimits(alpha: Double, beta: Double) {
@@ -85,7 +87,6 @@ extension PadPatternPage {
             let words = PadTiltWords.parts(DiffractionPaneWords.mapBlocker, at: ": ")
             return PadSentence(.empty, words.title, detail: words.detail)
         }
-        if let why = holder.calibrationRefusal { return PadSentence(.check, "The tilt axis was not calibrated", detail: why.asSentence) }
         func with(_ detail: String?) -> String { [detail, tiltDoubt].compactMap(\.self).joined(separator: " ") }
         guard let uvw = holder.selected, let row = plan.row(uvw) else {
             return PadSentence(tiltDoubt == nil ? .empty : .check, "Touch a zone axis", detail: with(PadTiltWords.axis(plan)))
@@ -107,7 +108,8 @@ struct PadTiltSettings: View {
         InspectorSection("Stage at This Pattern") {
             angle("α", settings.alphaDeg, id: "alpha") { alpha in page.setHolder(.changeStageTilt) { $0.setTilts(alphaDeg: alpha, betaDeg: settings.betaDeg) } }
             angle("β", settings.betaDeg, id: "beta") { beta in page.setHolder(.changeStageTilt) { $0.setTilts(alphaDeg: settings.alphaDeg, betaDeg: beta) } }
-            InspectorNote(settings.source == .file ? "α and β from the file\u{2019}s stage readout." : "The file names no stage tilts: type them.")
+            InspectorNote(settings.source == .file ? "α and β from the file\u{2019}s stage readout."
+                : settings.alphaDeg == 0 && settings.betaDeg == 0 ? "Type the stage\u{2019}s tilts at this pattern." : "α and β typed.")
         }
         InspectorSection("Tilt Axis") { axis(settings) }.id(Self.axisID)
         InspectorSection("Holder\u{2019}s Range") {
