@@ -163,6 +163,27 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         XCTAssertNoThrow(try item.measurements.saveRequest(opened: try XCTUnwrap(item.openedIdentity)))
     }
 
+    /// The centre a person set, and the spots measured about it, stay on their pixels too: a spacing is a distance from that point. Red
+    /// before: the centre went to the picture's middle. Mutations: the work not carried; carried without the databar's rows.
+    @MainActor func testTheDiffractionCentreAndSpotsStayOnTheirPixels() async throws {
+        for (top, rows) in [(true, 30.0), (false, 0)] {
+            for spots in [[], [MeasuredSpot(clickRow: 40, clickColumn: 60, row: 41.5, column: 60.25, radius: nil, refusal: nil)]] {
+                let item = try await opened(try file(top: top)), image = try XCTUnwrap(item.session.image)
+                var work = DiffractionSavedWork()
+                work.centre = .init(DiffractionCentre(row: 70.5, column: 50.25, source: .ring))
+                work.spots = spots.map(DiffractionSavedWork.Spot.init)
+                await item.diffraction.restore(work, on: image).value
+                for (keeps, shift) in [(true, rows), (false, 0)] {
+                    await item.setKeepsDatabar(keeps)?.value
+                    try await waitUntil("the centre back") { item.diffraction.centre?.source == .ring }
+                    XCTAssertEqual(item.diffraction.centre, DiffractionCentre(row: 70.5 + shift, column: 50.25, source: .ring), "top: \(top)")
+                    XCTAssertEqual(item.diffraction.spots.map(\.row), spots.map { $0.row.map { $0 + shift } })
+                    XCTAssertEqual(item.diffraction.spots.map(\.clickRow), spots.map { $0.clickRow + shift })
+                }
+            }
+        }
+    }
+
     /// The region an undo went back to would lie on other pixels once the picture has moved: its steps go. At the bottom nothing moves.
     @MainActor func testTheParticlesStepsGoWithATopDatabar() async throws {
         for top in [true, false] {

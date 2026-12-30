@@ -788,6 +788,7 @@ package final class OpenItem: Identifiable {
             keepsDatabar = pictureHoldsDatabar
             return
         }
+        let diffracted = diffraction.work
         guard replaceImage(with: opened) else { return }
         defer {
             then?()
@@ -799,7 +800,10 @@ package final class OpenItem: Identifiable {
         let before = openedIdentity
         if let identity = opened.identity { openedIdentity = identity }
         let shift = cut.edge == .bottom ? 0 : (opened.keepsDatabar ? cut.rows : -cut.rows)
-        if let image = session.image { measurements.pictureChanged(from: before, to: opened.identity, shiftedBy: shift, on: image) }
+        if let image = session.image {
+            measurements.pictureChanged(from: before, to: opened.identity, shiftedBy: shift, on: image)
+            diffraction.goOn(with: diffracted, on: image, shiftedBy: shift)
+        }
         guard shift != 0 else { return }
         func moved(_ region: PixelCrop) -> PixelCrop {
             PixelCrop(row: region.row + shift, col: region.col, height: region.height, width: region.width)

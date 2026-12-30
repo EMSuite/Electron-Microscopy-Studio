@@ -345,6 +345,13 @@ package final class DiffractionAnalysis {
         if let image { bind(image); findCentreOnOpen(image) }
     }
 
+    /// The Databar switch has changed the picture's size, by `rows` at its top: the centre, the rings and the spots stay on their pixels.
+    /// `work` is what was there before. Without any of them the room starts anew on `image`, as it opens.
+    package func goOn(with work: DiffractionSavedWork?, on image: CalibratedImage, shiftedBy rows: Int) {
+        guard let work, work.centre != nil || !work.rings.isEmpty || !work.spots.isEmpty else { return }
+        restore(work.shifted(byRows: Double(rows)), on: image)
+    }
+
     /// Everything of `work` but Index's answer.
     private func set(_ work: DiffractionSavedWork, fits: [(ring: MeasuredRing, calibration: DiffractionCalibration?)]) {
         steps.forget()
