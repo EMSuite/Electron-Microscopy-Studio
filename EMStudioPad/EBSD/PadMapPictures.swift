@@ -172,8 +172,8 @@ private struct PadFieldPane<Switch: View, Content: View>: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        // `clear` can reach past the view, which the frame clips.
-        let place = context.clear.intersection(CGRect(origin: .zero, size: context.size))
+        // The frame clips an image to its fitted place, so the switch above the figure has to stand in it too.
+        let place = context.fit.intersection(CGRect(origin: .zero, size: context.size))
         VStack(spacing: 12) {
             // Segments do not grow with the text.
             if textSize.isAccessibilitySize { chooser.pickerStyle(.menu) } else { chooser.pickerStyle(.segmented).fixedSize() }
