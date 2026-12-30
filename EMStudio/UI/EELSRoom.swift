@@ -215,6 +215,7 @@ private struct EELSMapTileHost: View {
     let isStale: Bool
     let isRunning: Bool
     @State private var image: CGImage?
+    @Environment(\.roomyControls) private var isRoomy
 
     var body: some View {
         switch item.kind {
@@ -245,6 +246,15 @@ private struct EELSMapTileHost: View {
         }
     }
 
+    /// The pixel read by a tap where the maps are worked by touch, with this map's own value; its spectra join the plot, as ⌥ shows them on a Mac.
+    private var probe: MapTileProbe? {
+        guard isRoomy else { return nil }
+        let pixel = state.probePixel
+        return MapTileProbe(pixel: pixel.map { (x: $0.x, y: $0.y) },
+                            reading: pixel.flatMap { p in if case .map(let tile) = item.kind { EELSRoomFormat.tileValue(tile, x: p.x, y: p.y) } else { nil } },
+                            onTap: { state.probePixel = EELSHoverPixel(x: $0, y: $1) })
+    }
+
     private func hover(_ pixel: (x: Int, y: Int)?) {
         state.hoverPixel = pixel.map { EELSHoverPixel(x: $0.x, y: $0.y) }
         state.readout = pixel.map { p in
@@ -266,7 +276,7 @@ private struct EELSMapTileHost: View {
         MapTileView(title: "Colour mix", detail: members.isEmpty ? nil : members.map(\.title).joined(separator: " + "), image: members.isEmpty ? nil : image, size: size,
                     scanWidth: w, scanHeight: h, pixelSize: session.scanPixel?.size, pixelUnit: session.scanPixel?.unit, regions: tileRegions,
                     placeholder: members.isEmpty ? EELSMixComposition.placeholder : nil, transform: $state.mapView,
-                    onHover: { hover($0) },
+                    probe: probe, onHover: { hover($0) },
                     // The scale bar opens the maps in the mix, as the EDS room's mix does (an empty popover stood over the tile before).
                     controls: { EELSMixPopover(maps: maps, state: state) })
             // The keyboard route to a region, heard on the anchor itself (it has the focus after a click, or by Tab), as the EDS room's: Return draws the chosen
@@ -301,7 +311,7 @@ private struct EELSMapTileHost: View {
                     pixelSize: session.scanPixel?.size, pixelUnit: session.scanPixel?.unit, regions: tileRegions, filteredTag: filtered,
                     inMix: inMix, onToggleMix: { EELSMixComposition.toggle(tile.id, in: &state.appearance.mix, maps: maps) },
                     transform: $state.mapView,
-                    onHover: { hover($0) },
+                    probe: probe, onHover: { hover($0) },
                     controls: { EELSMapPopover(tile: tile, state: state) })
             .opacity(isRunning ? 0.5 : (isStale ? 0.7 : 1))
             .task(id: "\(tile.id)-\(tile.version)-\(coloring.hashValue)-\(adjustment.hashValue)-\(filtered ? filter.rawValue : "raw")") {
@@ -522,7 +532,7 @@ final class EELSBackgroundPreviews {
 /// the references dashed. Hover reads energy and counts into the status line, snapped to an edge onset within 5 eV.
 /// Without a pointer: its accessibility value says the energies shown and each edge's windows (the energy and counts under the pointer while there is
 /// one, `ReadoutAccessibilityValue`), every window is an adjustable element under it (`EELSWindowElements`), and the zoom and the pan are named actions.
-private struct EELSSpectrumView: View {
+struct EELSSpectrumView: View {
     let plot: EELSPlotData?
     let items: [EELSWindowItem]
     let references: [EELSReference]
@@ -541,12 +551,13 @@ private struct EELSSpectrumView: View {
     @State private var pinchStart: ClosedRange<Double>?
     @State private var previews = EELSBackgroundPreviews()
 
-    private static let right = EELSSpectrumLayout.right, gapWidth: CGFloat = 30, handleReach: CGFloat = 5
+    static let right = EELSSpectrumLayout.right, gapWidth: CGFloat = 30
+    private static let handleReach: CGFloat = 5
     /// One "Zoom in" halves the energies shown; one "Pan" moves them by a quarter of the window.
     private static let zoomStep = 2.0, panStep = 0.25
 
     /// The counts scale over the energies shown: log10 from 1 to the next power of ten above the largest value, or linear from 0; the counts zoom lowers the top.
-    private struct Scale {
+    struct Scale {
         var logTop: Double, linearTop: Double
         init(_ plot: EELSPlotData, shown: ClosedRange<Double>, yZoom: Double, layers: [SpectrumLayer] = []) {
             var largest = 1.0
@@ -565,8 +576,10 @@ private struct EELSSpectrumView: View {
         }
     }
 
-    private func domain(_ plot: EELSPlotData) -> ClosedRange<Double> { EELSOneAxis.domain(low: plot.low.range, core: plot.core?.range) }
-    private func minimumSpan(_ plot: EELSPlotData) -> Double { 2 * min(plot.low.step, plot.core?.step ?? plot.low.step) }
+    private func domain(_ plot: EELSPlotData) -> ClosedRange<Double> { Self.domain(plot) }
+    private func minimumSpan(_ plot: EELSPlotData) -> Double { Self.minimumSpan(plot) }
+    static func domain(_ plot: EELSPlotData) -> ClosedRange<Double> { EELSOneAxis.domain(low: plot.low.range, core: plot.core?.range) }
+    static func minimumSpan(_ plot: EELSPlotData) -> Double { 2 * min(plot.low.step, plot.core?.step ?? plot.low.step) }
 
     /// The energy window shown: the person's zoom, else the whole axis.
     private func window(_ plot: EELSPlotData) -> ClosedRange<Double> {
@@ -574,8 +587,12 @@ private struct EELSSpectrumView: View {
     }
 
     private func axis(_ plot: EELSPlotData, window: ClosedRange<Double>, width: CGFloat, left: CGFloat) -> EELSOneAxis {
+        Self.axis(plot, window: window, width: width, left: left)
+    }
+
+    static func axis(_ plot: EELSPlotData, window: ClosedRange<Double>, width: CGFloat, left: CGFloat) -> EELSOneAxis {
         let cut = EELSOneAxis.windowed(low: plot.low.range, core: plot.core?.range, window: window) ?? (window, nil)
-        return EELSOneAxis(low: cut.low, core: cut.core, width: Double(max(width - left - Self.right, 1)), gapWidth: Double(Self.gapWidth))
+        return EELSOneAxis(low: cut.low, core: cut.core, width: Double(max(width - left - right, 1)), gapWidth: Double(gapWidth))
     }
 
     /// The zoom and the pan without a pointer (the named accessibility actions): about the middle of the window, clamped as the gestures' are.
@@ -728,7 +745,7 @@ private struct EELSSpectrumView: View {
     }
 
     /// "1305 eV · Mg K onset · 4 567 counts" snapped to an onset, else "283.5 eV · 4 567 counts".
-    private static func readout(at energy: Double, plot: EELSPlotData) -> String {
+    static func readout(at energy: Double, plot: EELSPlotData) -> String {
         let snapped = EELSOneAxis.snappedOnset(energy, among: plot.edges.map(\.onsetEV))
         let e = snapped ?? energy
         let counts: Double? = {
@@ -743,7 +760,7 @@ private struct EELSSpectrumView: View {
             .joined(separator: " · ")
     }
 
-    private static func draw(_ context: inout GraphicsContext, size: CGSize, left: CGFloat, plot: EELSPlotData, axis: EELSOneAxis, shown: ClosedRange<Double>, scale: Scale,
+    static func draw(_ context: inout GraphicsContext, size: CGSize, left: CGFloat, plot: EELSPlotData, axis: EELSOneAxis, shown: ClosedRange<Double>, scale: Scale,
                              isLog: Bool, items: [EELSWindowItem], backgrounds: [[Double]?], references: [EELSReference], layers: [SpectrumLayer],
                              increasedContrast: Bool = false) {
         let area = EELSSpectrumLayout.plotArea(in: size, left: left)
@@ -911,7 +928,7 @@ private struct EELSSpectrumView: View {
 /// background window and the signal window, each with its energies as its value. Adjusting one moves the whole window up or down the axis by one step
 /// (`EELSWindowStep.stride`); "Widen" and "Narrow" move its upper end by the same step. Every change is the drag's own (`EELSEdgeWindows.moved`
 /// through `EELSWindowStep.stepped`, handed to the same `onWindows`), so a step stops where a drag would.
-private struct EELSWindowElements: View {
+struct EELSWindowElements: View {
     let items: [EELSWindowItem]
     let core: EELSPlotCurve
     let onWindows: (CoreLossEdge, EELSEdgeWindows) -> Void

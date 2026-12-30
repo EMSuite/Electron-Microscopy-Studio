@@ -45,8 +45,11 @@ final class EELSRoomState {
     /// layer (control placement §7), gone when the key is released.
     var hoverPixel: EELSHoverPixel?
     var optionHeld = false
-    /// The pixel whose spectra the plot draws now: the hovered one while ⌥ is down. Reads `hoverPixel` only then, so a plain hover redraws no plot.
-    var spectrumPixel: EELSHoverPixel? { optionHeld ? hoverPixel : nil }
+    /// The pixel a tap reads where the room is worked by touch (iPad); nil on a Mac.
+    var probePixel: EELSHoverPixel?
+    /// The pixel whose spectra the plot draws now: the tapped one, or the hovered one while ⌥ is down. Reads `hoverPixel` only then, so a plain
+    /// hover redraws no plot.
+    var spectrumPixel: EELSHoverPixel? { probePixel ?? (optionHeld ? hoverPixel : nil) }
     /// The spectrum's counts axis: log (the room's default) or linear.
     var spectrumIsLog = true
     /// The spectrum's energy window (nil: the whole axis) and its counts zoom (1: the automatic top), as the EDS spectrum's `window` and `yZoom`.
@@ -163,7 +166,7 @@ final class EELSRoomState {
 
     /// A new file starts the view over.
     func reset() {
-        soloTile = nil; mapView.reset(); appearance = MapAppearance(); maps = .tOverLambda; mapsNotice = nil; readout = nil; hoverPixel = nil; spectrumWindow = nil; spectrumYZoom = 1
+        soloTile = nil; mapView.reset(); appearance = MapAppearance(); maps = .tOverLambda; mapsNotice = nil; readout = nil; hoverPixel = nil; probePixel = nil; spectrumWindow = nil; spectrumYZoom = 1
         spectrumText = nil
     }
 }

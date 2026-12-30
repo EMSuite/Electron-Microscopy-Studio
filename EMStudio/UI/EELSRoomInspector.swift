@@ -136,8 +136,16 @@ enum EELSPeriodicActions {
 }
 
 /// Edges: the periodic table and one line saying what is picked or why nothing can be.
-private struct EELSEdgesSection: View {
+struct EELSEdgesSection: View {
     let session: EELSSession
+    /// What Reset Windows does; the iPad's can be undone.
+    var resetWindows: (() -> Void)?
+
+    #if os(macOS)
+    private static let hint = "Click an element to quantify its edge; right-click for the edge, Quantify or Off."
+    #else
+    private static let hint = "Choose the elements whose edges are to be quantified."
+    #endif
 
     var body: some View {
         InspectorSection("Edges") {
@@ -147,13 +155,13 @@ private struct EELSEdgesSection: View {
             if session.workingCoreLoss == nil {
                 InspectorNote("This file holds no core-loss spectrum image: the edge model fits one.")
             } else if session.pickedEdges.isEmpty {
-                InspectorNote("Click an element to quantify its edge; right-click for the edge, Quantify or Off.")
+                InspectorNote(Self.hint)
             } else {
                 InspectorNote(EELSRoomFormat.pickedLine(session.pickedEdges, fitOnly: session.fitOnlyElements))
                     .accessibilityIdentifier("eels.edges.picked")
                 // Back to the kit's default windows after a drag (the owner's drive, 2026-10-23: "how do I go back to the default?"); one edge: double-click its window.
                 InspectorActionRow {
-                    Button("Reset Windows") { session.resetAllWindows() }
+                    Button("Reset Windows") { if let resetWindows { resetWindows() } else { session.resetAllWindows() } }
                         .disabled(!session.hasEditedWindows)
                         .help("Every edge's background and signal windows back to the defaults; double-click one window on the spectrum for that edge alone")
                         .accessibilityIdentifier("eels.windows.reset")
