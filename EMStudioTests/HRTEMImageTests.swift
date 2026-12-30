@@ -285,7 +285,12 @@ nonisolated final class HRTEMImageTests: XCTestCase {
         let tiny = SimulationLimits(memoryBudget: 1 << 20, largestBuffer: 1 << 30)
         XCTAssertThrowsError(try HRTEMImage.exitWaves(try silicon(), optics: HRTEMOptics(), specimen: "Si", limits: tiny)) { error in
             guard case .overBudget? = error as? HRTEMImage.PlanRefusal else { return XCTFail("\(error)") }
-            XCTAssertTrue(ErrorDetail.text(error).hasSuffix("this Mac allows a run: lower the thickness."), ErrorDetail.text(error))
+            #if os(iOS)
+            let device = "iPad"
+            #else
+            let device = "Mac"
+            #endif
+            XCTAssertTrue(ErrorDetail.text(error).hasSuffix("this \(device) allows a run: lower the thickness."), ErrorDetail.text(error))
         }
         XCTAssertNoThrow(try HRTEMImage.checkPlan(try silicon(), optics: HRTEMOptics()), "2 nm of Si fits any Mac")
     }
