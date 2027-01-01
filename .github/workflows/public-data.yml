@@ -46,7 +46,7 @@ jobs:
         run: tools/lib/fetch-public-data-selftest.sh
       - name: Restore the files fetched before
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: References/public-data
           key: public-data-${{ hashFiles('tools/public-data.tsv') }}
